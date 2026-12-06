@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Java X-Ray</title>
+<meta name="description" content="Java X-Ray: predict what a small Java program does, draw its memory (stack, heap, references) and check it step by step.">
+<script>{const r=document.documentElement;let t=null,l=null;try{t=localStorage.getItem('jx-look');l=localStorage.getItem('jx-lang')}catch(e){}r.dataset.look=t||r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.lang=l||((navigator.language||'').toLowerCase().startsWith('es')?'es':'en')}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact, a patient teacher; the memory drawing is the protagonist.
+   IDEA: a metro-style diagram of memory: each frame is a coloured line, each arrow keeps its frame's colour.
+   PICTURE: the Stack / Heap board with coloured wires from cells to objects, editable before, animated after.
+   COLOUR and TYPE: white and ink, frame colours blue, green, red, amber; safety yellow only for "just changed"; Figtree + JetBrains Mono.
+   LAYOUT: code left, board right; stacked under 900px with the board kept two-column. */
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#14171d;--mute:#5f6672;--line:#d8dce3;--sz:#e9eef6;--dot:#cdd3dc;--hot:#ffe24a;--hotink:#14171d;--f0:#1f5eff;--f1:#00915a;--f2:#e0383e;--f3:#c97800;--bad:#d92d20;--ok:#00915a;--code:#11141a;--codeink:#e5e8ee;--shadow:0 1px 2px rgba(20,23,29,.06),0 8px 24px rgba(20,23,29,.08)}
+:root[data-look=dark]{color-scheme:dark;--bg:#0e1014;--card:#171a20;--ink:#eceef2;--mute:#9aa1ad;--line:#2b3039;--sz:#131a25;--dot:#2a303a;--f0:#6b9dff;--f1:#33cc8f;--f2:#ff6b70;--f3:#f2a531;--bad:#ff6b6b;--ok:#33cc8f;--code:#090b0e;--codeink:#e5e8ee;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{margin:0;line-height:1.1;text-wrap:balance}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--f0);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-weight:600}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1280px;margin:0 auto;padding:22px max(4vw,16px) 0;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:14px;align-items:center}
+.brand svg{width:48px;height:48px;flex:none}
+.brand h1{font-size:clamp(26px,3.4vw,36px);font-weight:800;letter-spacing:-.02em}
+.brand p{margin:3px 0 0;color:var(--mute);font-size:15px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools select{min-height:44px;font-size:16px;padding:0 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);max-width:72vw}
+.lang{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.lang button{min-height:41px;min-width:44px;border:0;background:none;cursor:pointer;font-weight:700;font-size:14px;color:var(--mute)}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.phases{max-width:1280px;margin:18px auto 0;padding:0 max(4vw,16px);display:flex;gap:8px;align-items:center}
+.ph{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:99px;background:var(--card);border:1.5px solid var(--line);font-weight:600;font-size:15px;color:var(--mute)}
+.ph b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--line);color:var(--ink);font-size:13px}
+.ph.on{color:var(--ink);border-color:var(--ink)}.ph.on b{background:var(--ink);color:var(--bg)}
+.phases i{flex:0 0 28px;height:2px;background:var(--line)}
+#errs{max-width:1280px;margin:12px auto 0;padding:12px 16px;border:2px solid var(--bad);border-radius:10px;color:var(--bad);font-size:14px;white-space:pre-wrap}
+</style>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="10" width="17" height="28" rx="4" fill="var(--sz)" stroke="var(--ink)" stroke-width="2"/><rect x="7" y="16" width="9" height="6" rx="1.5" fill="var(--f0)"/><rect x="7" y="26" width="9" height="6" rx="1.5" fill="var(--f1)"/><rect x="30" y="14" width="15" height="12" rx="3" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><path d="M16 19 C24 19 23 20 29 20" fill="none" stroke="var(--f0)" stroke-width="2.5"/><path d="M16 29 C25 29 22 21 29 21" fill="none" stroke="var(--f1)" stroke-width="2.5"/></svg>
+    <div><h1>Java X-Ray</h1><p data-i="tagline"></p></div>
+  </div>
+  <div class="tools">
+    <select id="exSel" data-i-aria="exercise"></select>
+    <div class="lang" role="group" aria-label="Idioma / Language"><button type="button" data-lang="es">ES</button><button type="button" data-lang="en">EN</button></div>
+    <button class="btn" id="theme" type="button"></button>
+  </div>
+</header>
+<nav class="phases"><span class="ph on" id="ph1"><b>1</b><span data-i="phPredict"></span></span><i></i><span class="ph" id="ph2"><b>2</b><span data-i="phCheck"></span></span></nav>
+<div id="errs" hidden></div>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px;max-width:1280px;margin:0 auto;padding:20px max(4vw,16px) 64px}
+.left{align-self:start;position:sticky;top:14px}
+.exnum{font-size:14px;color:var(--mute);font-weight:700}
+.left h2{font-size:clamp(22px,2.4vw,28px);font-weight:800;margin:4px 0 6px;letter-spacing:-.01em}
+.left>p{margin:0 0 16px;color:var(--mute)}
+.code{position:relative;background:var(--code);color:var(--codeink);border-radius:14px;padding:14px 0;font:14px/1.8 "JetBrains Mono",ui-monospace,monospace;overflow:auto;max-height:calc(100vh - 170px);box-shadow:var(--shadow)}
+.ln{position:relative;display:grid;grid-template-columns:2.8em minmax(0,1fr);white-space:pre;padding-right:16px;border-left:4px solid transparent;transition:background .25s}
+.ln i{font-style:normal;color:#5d6573;text-align:right;padding-right:14px;user-select:none}
+.ln.cur{background:rgba(255,226,74,.16);border-left-color:var(--hot)}
+.ln.cur i{color:var(--hot)}
+.ln.snap{border-left-color:#7aa2ff;background:rgba(122,162,255,.14)}
+.ln.snap::after{content:attr(data-tag);position:absolute;right:10px;top:50%;transform:translateY(-50%);font:700 11px/1 Figtree,sans-serif;padding:4px 7px;border-radius:99px;background:#7aa2ff;color:#0b0d10}
+.tk{color:#ff9eb5;font-weight:600}.tp{color:#7cc4ff}.tn{color:#ffc479}.tt{color:#7ee0c3}.tc{color:#6c7482}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);gap:22px}.left{position:static}.code{max-height:none}.app.running .code{max-height:34vh}}
+</style>
+<main class="app" id="app">
+  <section class="left">
+    <div class="exnum" id="exNum"></div>
+    <h2 id="exTitle"></h2>
+    <p id="exSum"></p>
+    <div class="code" id="code"></div>
+  </section>
+
+  <section class="right">
+<style>
+.card{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:18px}
+.ask{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.ask .pin{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#7aa2ff;color:#0b0d10;font-weight:800}
+.ask h3{font-size:19px;font-weight:700}
+.ask p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.board{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(30px,5vw,60px)}
+.board>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:4}
+.zone{border-radius:12px;padding:10px;min-height:150px}
+.sz{background:var(--sz)}
+.hz{background-color:var(--card);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.4px);background-size:16px 16px;border:1.5px solid var(--line)}
+.hz.bad{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad) inset}
+.zh{display:flex;gap:8px;align-items:baseline;margin:0 2px 10px}
+.zh b{font-size:16px;font-weight:800}
+.zh span{font-size:13px;color:var(--mute)}
+.empty{padding:16px 10px;border:1.5px dashed var(--line);border-radius:10px;color:var(--mute);font-size:14px;text-align:center;background:var(--card)}
+.frame{--fc:var(--f0);background:var(--card);border-radius:10px;margin-bottom:10px;border-left:6px solid var(--fc);box-shadow:var(--shadow)}
+.c1{--fc:var(--f1)}.c2{--fc:var(--f2)}.c3{--fc:var(--f3)}
+.frame>header{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:7px 10px 2px}
+.frame>header b{font:700 14px "JetBrains Mono",monospace;color:var(--fc)}
+.frame>header span{font-size:12px;color:var(--mute);font-weight:600}
+.frame.ghost{opacity:.45;border-left-style:dashed;box-shadow:none;outline:1.5px dashed var(--line)}
+.frame.fresh,.obj.fresh{animation:pop .4s ease-out}
+.cells,.fields{padding:6px 10px 10px;display:grid;gap:7px}
+.cell{display:grid;grid-template-columns:minmax(0,4.4em) minmax(0,1fr);gap:8px;align-items:center}
+.cn{font:700 14px/1.1 "JetBrains Mono",monospace;overflow-wrap:anywhere}
+.cn small{display:block;font:500 12px/1.3 Figtree,sans-serif;color:var(--mute)}
+.v{position:relative;display:flex;align-items:center;width:100%;min-height:40px;padding:4px 18px 4px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);font:600 15px "JetBrains Mono",monospace;transition:background .3s,border-color .3s}
+.v.nul{color:var(--mute)}
+.v.chg{background:var(--hot);color:var(--hotink);border-color:var(--hotink)}
+.v.read{outline:2.5px dashed var(--fc,var(--f0));outline-offset:2px}
+.v.bad{border-color:var(--bad);box-shadow:0 0 0 1.5px var(--bad) inset}
+input.v{font-size:16px;padding-right:10px}
+input.v::placeholder{color:var(--mute);opacity:.7}
+.slot{cursor:grab;touch-action:none;user-select:none}
+.slot.unset{color:var(--mute);border-style:dashed;font:500 14px Figtree,sans-serif}
+.dot{position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--fc,var(--ink));border:2.5px solid var(--card)}
+.slot .dot{width:18px;height:18px;margin-top:-9px;right:-9px}
+.obj .dot{--fc:var(--ink)}
+.obj{position:relative;background:var(--card);border:1.5px solid var(--ink);border-radius:10px;margin-bottom:14px;box-shadow:var(--shadow)}
+.obj>header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 10px;border-bottom:1.5px solid var(--line);font:700 14px "JetBrains Mono",monospace;border-radius:9px 9px 0 0}
+.obj>header span{font:600 12px Figtree,sans-serif;color:var(--mute)}
+.obj.chg>header{background:var(--hot);color:var(--hotink)}.obj.chg>header span{color:var(--hotink)}
+.obj.orphan{border-style:dashed;opacity:.6;box-shadow:none}
+.obj.target{outline:3px solid var(--f0);outline-offset:3px}
+.orph{padding:6px 10px 0;font-size:13px;color:var(--bad);font-weight:700;line-height:1.35}
+.del{border:0;background:none;cursor:pointer;width:32px;height:28px;margin:-4px -6px -4px 0;border-radius:6px;font-size:18px;line-height:1;color:var(--mute)}
+.del:hover{background:var(--bg);color:var(--bad)}
+.add{width:100%;min-height:44px;border:1.5px dashed var(--ink);border-radius:10px;background:var(--card);cursor:pointer;font-weight:700}
+@keyframes pop{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+.w{fill:none;stroke-width:2.5;stroke-linecap:round}
+.w.c0{stroke:var(--f0)}.w.c1{stroke:var(--f1)}.w.c2{stroke:var(--f2)}.w.c3{stroke:var(--f3)}.w.ck{stroke:var(--ink)}
+.w.hot{stroke-width:3.5;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s ease-out forwards}
+.w.tmp{stroke-dasharray:6 6}
+.m0{fill:var(--f0)}.m1{fill:var(--f1)}.m2{fill:var(--f2)}.m3{fill:var(--f3)}.mk{fill:var(--ink)}
+@keyframes draw{to{stroke-dashoffset:0}}
+.term{margin-top:16px;background:var(--code);color:var(--codeink);border-radius:12px;padding:10px 14px 12px}
+.term h4{font-size:13px;color:#8b93a1;font-weight:700;margin-bottom:6px}
+.out{font:14px/1.75 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.out>div{padding-left:8px;border-left:3px solid transparent}
+.out .new{border-left-color:var(--hot)}
+.out .err{color:#ff8a80}.out .none{color:#6c7482}
+.oline{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;padding:3px 0}
+.oline label{font:600 12px Figtree,sans-serif;color:#8b93a1;white-space:nowrap}
+.oline input{min-height:40px;padding:0 10px;border:1.5px solid #2e3440;border-radius:8px;background:#1a1e26;color:var(--codeink);font:16px "JetBrains Mono",monospace}
+.help{margin:12px 0 0;font-size:14px;color:var(--mute)}
+.help b{color:var(--ink)}
+.submit{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.submit span{color:var(--mute);font-size:14px}
+#picker{position:fixed;z-index:50;background:var(--card);border:1.5px solid var(--ink);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:grid;gap:4px;min-width:200px}
+#picker button{min-height:40px;text-align:left;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font-weight:600}
+#picker button:hover,#picker button:focus-visible{background:var(--bg)}
+#picker small{display:block;padding:4px 12px 2px;color:var(--mute);font-size:12px;font-weight:700}
+@media(max-width:520px){.zh span{display:none}.card{padding:12px}.zone{padding:8px}.cell{grid-template-columns:minmax(0,1fr);gap:2px}.cn small{display:inline;margin-left:6px}.v{font-size:14px}}
+</style>
+    <div id="predict">
+      <div class="card">
+        <div class="ask"><span class="pin">?</span><div><h3 id="cpPrompt"></h3><p data-i="askHelp"></p></div></div>
+        <div class="board" id="pboard"></div>
+        <div class="term"><h4 data-i="consoleAsk"></h4><div id="pout"></div></div>
+        <p class="help" data-i-html="addrHelp"></p>
+      </div>
+      <div class="submit">
+        <button class="btn primary" id="go" type="button" disabled data-i="check"></button>
+        <span id="leftMsg"></span>
+      </div>
+    </div>
+
+<style>
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls select{min-height:44px;font-size:16px;padding:0 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+.controls .count{margin-left:auto;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tl{display:flex;gap:3px;margin:12px 0 14px}
+.tl button{flex:1;height:30px;border:0;padding:0;background:none;cursor:pointer;position:relative}
+.tl button::before{content:"";position:absolute;left:0;right:0;top:12px;height:6px;border-radius:3px;background:var(--line)}
+.tl button.past::before{background:var(--mute)}
+.tl button.now::before{background:var(--ink);top:9px;height:12px}
+.tl button.cp::after,.tl button.dv::after{content:"";position:absolute;left:50%;top:0;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#7aa2ff}
+.tl button.dv::after{background:var(--bad)}
+.explain{padding:14px 16px;border-radius:12px;background:var(--card);box-shadow:var(--shadow);margin-bottom:16px;min-height:96px}
+.explain p{margin:0}
+.rule{margin-top:8px!important;font-size:14px;color:var(--mute)}
+.rule b{color:var(--ink)}
+.dvg{margin-top:12px;padding:12px 14px;border-radius:10px;border:2px solid var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--card))}
+.dvg h4{font-size:15px;color:var(--bad);margin-bottom:6px}
+.dvg p{font-size:15px;margin-top:4px}
+.mine{margin-top:16px;border:2px dashed #7aa2ff}
+.mine h3{font-size:17px;margin-bottom:4px}
+.mine>p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.legend{font-size:13px;color:var(--mute);margin:12px 0 0}
+.legend b{background:var(--hot);color:var(--hotink);padding:0 5px;border-radius:4px;font-weight:600}
+</style>
+    <div id="run" hidden>
+      <div class="controls">
+        <button class="btn" id="bFirst" type="button" data-i="first"></button>
+        <button class="btn" id="bPrev" type="button" data-i="prev"></button>
+        <button class="btn primary" id="bPlay" type="button"></button>
+        <button class="btn" id="bNext" type="button" data-i="next"></button>
+        <select id="speed" data-i-aria="speed"><option value="2600" data-i="slow"></option><option value="1600" selected data-i="normal"></option><option value="900" data-i="fast"></option></select>
+        <span class="count" id="count"></span>
+      </div>
+      <div class="tl" id="tl"></div>
+      <div class="explain" id="explain" aria-live="polite"></div>
+      <div class="card">
+        <div class="board" id="rboard"></div>
+        <div class="term"><h4 data-i="console"></h4><div class="out" id="rout"></div></div>
+        <p class="legend" data-i-html="legend"></p>
+      </div>
+      <div class="card mine" id="mine" hidden>
+        <h3 data-i="mineTitle"></h3>
+        <p data-i="mineHelp"></p>
+        <div class="board" id="mboard"></div>
+      </div>
+
+<style>
+.results{margin-top:22px}
+.results h3{font-size:22px;font-weight:800;margin-bottom:6px}
+.results h4{font-size:15px;color:var(--mute);margin:16px 0 4px}
+.res{padding:10px 0;border-top:1.5px solid var(--line)}
+.res p{margin:3px 0 0;font-size:15px}
+.res .yours{color:var(--mute)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:1px 9px;border-radius:99px;border:1.5px solid currentColor;margin-left:8px;vertical-align:2px}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad)}.pill.wait{color:var(--mute)}
+.again{margin-top:18px}
+</style>
+      <div class="results" id="results"></div>
+      <button class="btn again" id="again" type="button" data-i="again"></button>
+    </div>
+  </section>
+</main>
+<div id="picker" hidden role="menu"></div>
+
+<script>
+{
+/* ==================== UI STRINGS ====================
+   Every visible string, per language. Add a language by adding a block here
+   and the same key to the localized fields of each exercise ({ es, en, ... }). */
+const UI = {
+  es: {
+    tagline: 'Mira lo que pasa en la memoria.', exercise: 'Ejercicio', exN: 'Ejercicio {0}', dark: 'Modo oscuro', light: 'Modo claro',
+    phPredict: 'Predice', phCheck: 'Comprueba', codeLabel: 'Código del ejercicio', snapTag: 'foto',
+    askHelp: 'Escribe lo que contiene cada celda. Para una referencia, arrastra desde su punto hasta un objeto, o tócala y elige. Crea los objetos que creas que existen.',
+    consoleAsk: 'Consola: ¿qué imprime cada println?', addrHelp: 'La dirección de tus objetos da igual: lo que cuenta es <b>a qué objeto llega cada flecha</b>.',
+    check: 'Comprobar con la animación', missing1: 'Te falta 1 hueco por rellenar.', missingN: 'Te faltan {0} huecos por rellenar.', ready: 'Listo. Vamos a comprobarlo.',
+    first: 'Inicio', prev: 'Anterior', play: 'Reproducir', pause: 'Pausa', next: 'Siguiente', speed: 'Velocidad', slow: 'Lenta', normal: 'Normal', fast: 'Rápida',
+    before: 'Antes de empezar', stepOf: 'Paso {0} de {1}', step: 'Paso {0}', start: 'Inicio', divHere: ', aquí falla tu predicción',
+    console: 'Consola', noOutput: '(sin salida todavía)', outLine: 'Línea {0}', outPh: '¿qué sale?',
+    legend: '<b>Amarillo</b>: lo que acaba de cambiar. Borde discontinuo: celda que se lee. Cada flecha lleva el color del frame de su celda.',
+    mineTitle: 'Tu dibujo para este momento', mineHelp: 'En rojo, lo que no coincide con la memoria real de arriba.',
+    stackSub: 'un frame por llamada', heapSub: 'objetos', empty: 'Vacío', noCells: 'Sin celdas', noObjs: 'Sin objetos', destroyed: 'destruido', active: 'activo',
+    newObj: '+ Nuevo objeto {0}', delObj: 'Borrar objeto @{0}', orphan: 'Huérfano: ninguna celda llega aquí. Lo limpiará el GC.',
+    choose: 'elige', valueOf: 'Valor de {0}', refOf: 'Referencia {0}: {1}',
+    pickTitle: 'Contenido de {0}', pickAddr: 'Dirección @{0} · {1}', pickNew: '+ Nuevo {0} y apuntar a él', pickClear: 'Quitar respuesta',
+    divTitle: 'Aquí se separan tu predicción y la realidad', divLine: '<b>{0}</b>: pusiste {1}; en realidad, {2}. {3}', rule: 'Regla:',
+    yourPred: 'Tus predicciones', score: 'Has acertado {0} de {1}', memPhoto: 'Foto de la memoria', memScore: ': {0} de {1} bien',
+    allGood: 'Todo tu dibujo coincide con la memoria real.', memLater: 'Se corrige cuando la animación llegue a la línea {0}.',
+    pending: 'Pendiente', good: 'Bien', fail: 'Fallo', yours: 'Tu respuesta: {0}', reality: 'Realidad: {0}. {1}', nothing: 'nada', again: 'Repetir el ejercicio',
+    lPrint: 'Línea {0} imprime', lCell: 'la celda {0} de {1}()', lField: 'el campo {0} del objeto @{1}', lCount: 'el número de objetos del heap', arrowTo: 'una flecha a tu objeto {0}',
+    gPrint: 'El programa imprime {0}. Revisa qué contienen las celdas que lee esta línea.',
+    gChange: 'En este paso {0} pasa a contener {1}. Tú dibujaste {2}.', gCount: 'En este momento hay {0} objeto(s) en el heap; dibujaste {1}.',
+    startExplain: 'El programa aún no ha empezado: la memoria está vacía. Pulsa Siguiente o Reproducir.', dataErr: 'Errores en los datos del ejercicio:'
+  },
+  en: {
+    tagline: 'See what happens in memory.', exercise: 'Exercise', exN: 'Exercise {0}', dark: 'Dark mode', light: 'Light mode',
+    phPredict: 'Predict', phCheck: 'Check', codeLabel: 'Exercise code', snapTag: 'snapshot',
+    askHelp: 'Write what each cell contains. For a reference, drag from its dot to an object, or tap it and choose. Create the objects you think exist.',
+    consoleAsk: 'Console: what does each println print?', addrHelp: 'Your objects’ addresses don’t matter: what counts is <b>which object each arrow reaches</b>.',
+    check: 'Check with the animation', missing1: '1 blank left to fill in.', missingN: '{0} blanks left to fill in.', ready: 'Ready. Let’s check it.',
+    first: 'Start', prev: 'Previous', play: 'Play', pause: 'Pause', next: 'Next', speed: 'Speed', slow: 'Slow', normal: 'Normal', fast: 'Fast',
+    before: 'Before starting', stepOf: 'Step {0} of {1}', step: 'Step {0}', start: 'Start', divHere: ', your prediction fails here',
+    console: 'Console', noOutput: '(no output yet)', outLine: 'Line {0}', outPh: 'what is printed?',
+    legend: '<b>Yellow</b>: what just changed. Dashed border: a cell being read. Each arrow has the colour of its cell’s frame.',
+    mineTitle: 'Your drawing for this moment', mineHelp: 'In red, what doesn’t match the real memory above.',
+    stackSub: 'one frame per call', heapSub: 'objects', empty: 'Empty', noCells: 'No cells', noObjs: 'No objects', destroyed: 'destroyed', active: 'active',
+    newObj: '+ New {0} object', delObj: 'Delete object @{0}', orphan: 'Orphan: no cell reaches it. The GC will clean it up.',
+    choose: 'choose', valueOf: 'Value of {0}', refOf: 'Reference {0}: {1}',
+    pickTitle: 'Content of {0}', pickAddr: 'Address @{0} · {1}', pickNew: '+ New {0} and point to it', pickClear: 'Clear answer',
+    divTitle: 'This is where your prediction and reality split', divLine: '<b>{0}</b>: you put {1}; actually, {2}. {3}', rule: 'Rule:',
+    yourPred: 'Your predictions', score: 'You got {0} of {1} right', memPhoto: 'Memory snapshot', memScore: ': {0} of {1} right',
+    allGood: 'Your whole drawing matches the real memory.', memLater: 'Checked when the animation reaches line {0}.',
+    pending: 'Pending', good: 'Right', fail: 'Wrong', yours: 'Your answer: {0}', reality: 'Actually: {0}. {1}', nothing: 'nothing', again: 'Try the exercise again',
+    lPrint: 'Line {0} prints', lCell: 'the cell {0} in {1}()', lField: 'the field {0} of object @{1}', lCount: 'the number of objects on the heap', arrowTo: 'an arrow to your object {0}',
+    gPrint: 'The program prints {0}. Check what the cells read by this line contain.',
+    gChange: 'At this step {0} becomes {1}. You drew {2}.', gCount: 'Right now there are {0} object(s) on the heap; you drew {1}.',
+    startExplain: 'The program hasn’t started yet: memory is empty. Press Next or Play.', dataErr: 'Errors in the exercise data:'
+  }
+};
+const LANGS = Object.keys(UI);
+let lang = LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en';
+const T = (k, ...a) => String((UI[lang] && UI[lang][k]) ?? UI.es[k] ?? k).replace(/\{(\d)\}/g, (m, i) => a[i] ?? '');
+const tx = v => v && typeof v === 'object' && !Array.isArray(v) ? (v[lang] ?? v.es ?? Object.values(v)[0]) : (v ?? '');
+
+/* ==================== EXERCISE DATA ====================
+   An exercise is pure data; adding one never touches the engine.
+   - Localized text fields are objects { es, en }.
+   - classes: field lists; fields get Java defaults (0, false, null) automatically.
+   - code: source lines; step.line is 1-based.
+   - steps: ordered; ops = call | return | new | declare | set | setField | print.
+     "=" is always a copy: values come from `value` (literal) or `from` (another cell's content).
+   - predict.output.hints: per println line, what a wrong guess means and where it diverges.
+   - predict.snapshots: moments where the student draws memory (scaffold generated from the simulation).
+     hints: { target: 'method.cell' | 'objId.field' | 'heap.count', when, divergeAt, why }.
+     when: a value, 'null' (drew null), 'wrong' (arrow to the wrong object), 'more' / 'less' (object count).
+     Mismatches without a hint fall back to the last step that changed that target.
+*/
+const EXERCISES = [{
+  id: 'method-changes-params',
+  number: 5,
+  title: { es: 'Un método que cambia sus parámetros', en: 'A method that changes its parameters' },
+  summary: { es: 'Pasamos un objeto y un int a un método que los modifica. ¿Qué ve main al volver?',
+             en: 'We pass an object and an int to a method that modifies them. What does main see afterwards?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    static void cambiar(Persona p, int n) {',
+    '        n = 100;',
+    '        p.edad = 40;',
+    '        p = null;',
+    '    }',
+    '',
+    '    public static void main(String[] args) {',
+    '        Persona per = new Persona();',
+    '        per.edad = 20;',
+    '        int num = 5;',
+    '        cambiar(per, num);',
+    '        System.out.println(num);',
+    '        System.out.println(per.edad);',
+    '        System.out.println(per == null);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 10, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'new-obj', line: 11, ops: [{ op: 'new', id: 'o1', addr: '4821', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @4821. Su campo edad se inicializa solo a 0.',
+                 en: 'First, new Persona() is evaluated: an object is created on the heap at address @4821. Its field edad is set to 0 automatically.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-per', line: 11, ops: [{ op: 'declare', name: 'per', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @4821 en la celda nueva per. La celda per contiene una dirección y hace referencia al objeto. El objeto no está dentro de per: vive en el heap.',
+                 en: 'Then the = copies the address @4821 into the new cell per. The cell per contains an address and refers to the object. The object is not inside per: it lives on the heap.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'edad-20', line: 12, ops: [{ op: 'setField', via: 'per', field: 'edad', value: 20 }],
+      explain: { es: 'per.edad = 20: se lee la dirección que contiene per, se sigue la flecha hasta @4821 y se cambia el campo edad del objeto. La celda per no cambia.',
+                 en: 'per.edad = 20: the address in per is read, the arrow is followed to @4821 and the object’s field edad changes. The cell per does not change.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "per.edad = x" cambia el objeto.', en: 'Only what is left of the = changes. "per.edad = x" changes the object.' } },
+    { id: 'decl-num', line: 13, ops: [{ op: 'declare', name: 'num', type: 'int', value: 5 }],
+      explain: { es: 'int num = 5 crea la celda num en el frame de main. Es primitiva: contiene el valor 5 directamente, sin flechas.',
+                 en: 'int num = 5 creates the cell num in main’s frame. It is primitive: it contains the value 5 directly, no arrows.' },
+      rule: { es: 'Una variable primitiva contiene el valor.', en: 'A primitive variable contains the value.' } },
+    { id: 'call', line: 14, ops: [{ op: 'call', method: 'cambiar', params: [
+        { name: 'p', type: 'Persona', from: 'per' }, { name: 'n', type: 'int', from: 'num' }] }],
+      explain: { es: 'Llamada cambiar(per, num). Se apila un frame nuevo con dos celdas nuevas: p recibe una copia de lo que contiene per (@4821) y n recibe una copia de lo que contiene num (5). En el heap sigue habiendo un solo objeto.',
+                 en: 'Call cambiar(per, num). A new frame is pushed with two new cells: p gets a copy of what per contains (@4821) and n gets a copy of what num contains (5). There is still only one object on the heap.' },
+      rule: { es: 'Java pasa siempre por valor: los parámetros son celdas nuevas que reciben copias.', en: 'Java always passes by value: parameters are new cells that receive copies.' } },
+    { id: 'n-100', line: 5, ops: [{ op: 'set', name: 'n', value: 100 }],
+      explain: { es: 'n = 100 cambia la celda n del frame de cambiar. La celda num de main sigue con 5: n recibió una copia, no un vínculo.',
+                 en: 'n = 100 changes the cell n in cambiar’s frame. The cell num in main still holds 5: n got a copy, not a link.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Nunca crea vínculos.', en: 'The = copies the content of one cell into another. It never creates links.' } },
+    { id: 'edad-40', line: 6, ops: [{ op: 'setField', via: 'p', field: 'edad', value: 40 }],
+      explain: { es: 'p.edad = 40: desde p se sigue la dirección @4821 hasta el objeto y se cambia su campo. Es el mismo objeto al que hace referencia per, así que per.edad también es ahora 40.',
+                 en: 'p.edad = 40: from p, the address @4821 is followed to the object and its field changes. It is the same object per refers to, so per.edad is now 40 too.' },
+      rule: { es: '"p.edad = x" cambia el objeto en el heap, no la celda p.', en: '"p.edad = x" changes the object on the heap, not the cell p.' } },
+    { id: 'p-null', line: 7, ops: [{ op: 'set', name: 'p', value: null }],
+      explain: { es: 'p = null cambia solo la celda p: ahora contiene null y su flecha desaparece. El objeto no se toca (sigue con edad 40) y per sigue conteniendo @4821.',
+                 en: 'p = null changes only the cell p: it now contains null and its arrow disappears. The object is untouched (edad is still 40) and per still contains @4821.' },
+      rule: { es: 'null es un valor que vive en una celda, nunca en un objeto. No borra ni vacía nada.', en: 'null is a value that lives in a cell, never in an object. It deletes and empties nothing.' } },
+    { id: 'ret-cambiar', line: 8, ops: [{ op: 'return' }],
+      explain: { es: 'cambiar termina y su frame se destruye, con sus celdas p y n. Volvemos a main, cuyas celdas no han cambiado.',
+                 en: 'cambiar ends and its frame is destroyed, together with its cells p and n. We are back in main, whose cells have not changed.' },
+      rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
+    { id: 'print-num', line: 15, ops: [{ op: 'print', text: '5', reads: ['num'] }],
+      explain: { es: 'Se lee la celda num: contiene 5. Se imprime 5.', en: 'The cell num is read: it contains 5. 5 is printed.' } },
+    { id: 'print-edad', line: 16, ops: [{ op: 'print', text: '40', reads: ['per'] }],
+      explain: { es: 'Se lee per (@4821), se sigue la flecha hasta el objeto y se lee su campo edad: 40.', en: 'per is read (@4821), the arrow is followed to the object and its field edad is read: 40.' } },
+    { id: 'print-eq', line: 17, ops: [{ op: 'print', text: 'false', reads: ['per'] }],
+      explain: { es: 'per == null compara el contenido de la celda per (@4821) con null. No son iguales, así que se imprime false.',
+                 en: 'per == null compares the content of the cell per (@4821) with null. They differ, so false is printed.' },
+      rule: { es: '== compara el contenido de dos celdas (valores o direcciones).', en: '== compares the content of two cells (values or addresses).' } },
+    { id: 'ret-main', line: 18, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ya no queda ninguna celda que contenga @4821: el objeto queda huérfano y el recolector de basura (GC) lo limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell contains @4821 anymore: the object is orphaned and the garbage collector (GC) will clean it up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: '100', divergeAt: 'n-100',
+        why: { es: 'Esperabas que n = 100 cambiara num. Pero n es una celda nueva del frame de cambiar que recibió una copia de 5. El = cambia solo n.',
+               en: 'You expected n = 100 to change num. But n is a new cell in cambiar’s frame that got a copy of 5. The = changes only n.' } },
+      { line: 1, when: '20', divergeAt: 'edad-40',
+        why: { es: 'p contiene la misma dirección que per (@4821): las dos hacen referencia al mismo objeto. p.edad = 40 cambia ese objeto en el heap, y per lo ve cambiado.',
+               en: 'p contains the same address as per (@4821): both refer to the same object. p.edad = 40 changes that object on the heap, and per sees the change.' } },
+      { line: 1, when: ['nullpointerexception', 'npe', 'error', 'exception', 'excepción', 'excepcion'], divergeAt: 'p-null',
+        why: { es: 'p = null cambia solo la celda p. per sigue conteniendo @4821, así que per.edad funciona sin problema.',
+               en: 'p = null changes only the cell p. per still contains @4821, so per.edad works fine.' } },
+      { line: 2, when: 'true', divergeAt: 'p-null',
+        why: { es: 'p = null cambia la celda p del frame de cambiar, no la celda per de main. per sigue conteniendo @4821.',
+               en: 'p = null changes the cell p in cambiar’s frame, not the cell per in main. per still contains @4821.' } }
+    ] },
+    snapshots: [{
+      at: 'p-null',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 7 (p = null)', en: 'Draw memory right after line 7 (p = null)' },
+      hints: [
+        { target: 'main.per', when: 'null', divergeAt: 'p-null',
+          why: { es: 'p = null cambia solo la celda p del frame de cambiar. per, en main, sigue conteniendo @4821.',
+                 en: 'p = null changes only the cell p in cambiar’s frame. per, in main, still contains @4821.' } },
+        { target: 'main.per', when: 'wrong', divergeAt: 'call',
+          why: { es: 'Al llamar a cambiar se copia la dirección, no el objeto: per y p contenían la misma dirección y hacían referencia al mismo objeto.',
+                 en: 'Calling cambiar copies the address, not the object: per and p contained the same address and referred to the same object.' } },
+        { target: 'main.num', when: '100', divergeAt: 'n-100',
+          why: { es: 'n = 100 cambia la celda n, que recibió una copia de 5. num sigue con 5: el = nunca crea vínculos.',
+                 en: 'n = 100 changes the cell n, which got a copy of 5. num still holds 5: the = never creates links.' } },
+        { target: 'cambiar.n', when: '5', divergeAt: 'n-100',
+          why: { es: 'n = 100 cambia la celda n: ahora contiene 100.', en: 'n = 100 changes the cell n: it now contains 100.' } },
+        { target: 'cambiar.p', when: 'wrong', divergeAt: 'p-null',
+          why: { es: 'Tras p = null, la celda p contiene null: ya no hace referencia a ningún objeto.', en: 'After p = null, the cell p contains null: it no longer refers to any object.' } },
+        { target: 'o1.edad', when: '20', divergeAt: 'edad-40',
+          why: { es: 'p.edad = 40 cambia el objeto al que hacen referencia p y per. Solo hay uno, y ahora tiene edad 40.',
+                 en: 'p.edad = 40 changes the object that p and per refer to. There is only one, and its edad is now 40.' } },
+        { target: 'o1.edad', when: ['0', 'null'], divergeAt: 'p-null',
+          why: { es: 'null nunca va dentro de un objeto ni lo vacía. p = null cambia la celda p; el objeto conserva edad 40.',
+                 en: 'null never goes inside an object and never empties it. p = null changes the cell p; the object keeps edad 40.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'p-null',
+          why: { es: 'null no borra objetos. El objeto sigue en el heap, y per todavía llega a él.', en: 'null does not delete objects. The object is still on the heap, and per still reaches it.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'call',
+          why: { es: 'Pasar per a cambiar copia la dirección, no el objeto. En todo el programa solo se ejecuta un new: hay un solo objeto.',
+                 en: 'Passing per to cambiar copies the address, not the object. Only one new runs in the whole program: there is just one object.' } }
+      ]
+    }]
+  }
+}];
+
+/* ==================== ENGINE ==================== */
+const PRIMS = new Set(['int', 'long', 'short', 'byte', 'char', 'boolean', 'double', 'float']);
+const DEFAULTS = { int: 0, long: 0, short: 0, byte: 0, char: "'\\u0000'", boolean: false, double: 0.0, float: 0.0 };
+const EMPTY = { frames: [], heap: [], out: [], exc: null, fid: 0 };
+const START = { id: '_start', line: null, ops: [], explain: null };
+const top = st => st.frames[st.frames.length - 1];
+const keyOf = (f, c) => f.fid + ':' + c.name;
+
+function cellIn(f, name) {
+  const c = f && f.cells.find(c => c.name === name);
+  if (!c) throw new Error('no cell "' + name + '" in the current frame');
+  return c;
+}
+function readValue(f, op, reads) {
+  if ('from' in op) { const c = cellIn(f, op.from); reads.add(keyOf(f, c)); return c.value; }
+  return op.value;
+}
+function applyOp(ex, st, op, reads) {
+  const f = top(st);
+  switch (op.op) {
+    case 'call': {
+      const nf = { fid: ++st.fid, method: op.method, cells: [] };
+      for (const p of op.params || []) nf.cells.push({ name: p.name, type: p.type, ref: !PRIMS.has(p.type), value: readValue(f, p, reads) });
+      st.frames.push(nf); break;
+    }
+    case 'return': if (!f) throw new Error('return without frame'); st.frames.pop(); break;
+    case 'new': {
+      const cls = ex.classes[op.cls];
+      if (!cls) throw new Error('unknown class ' + op.cls);
+      if (st.heap.some(o => o.id === op.id)) throw new Error('duplicate object ' + op.id);
+      st.heap.push({ id: op.id, addr: op.addr, cls: op.cls,
+        fields: cls.fields.map(x => ({ name: x.name, type: x.type, ref: !PRIMS.has(x.type), value: PRIMS.has(x.type) ? DEFAULTS[x.type] : null })) });
+      break;
+    }
+    case 'declare': {
+      if (!f) throw new Error('declare without frame');
+      if (f.cells.some(c => c.name === op.name)) throw new Error('duplicate cell ' + op.name);
+      const v = ('from' in op || 'value' in op) ? readValue(f, op, reads) : undefined;
+      f.cells.push({ name: op.name, type: op.type, ref: !PRIMS.has(op.type), value: v }); break;
+    }
+    case 'set': { const c = cellIn(f, op.name); c.value = readValue(f, op, reads); break; }
+    case 'setField': {
+      const c = cellIn(f, op.via); reads.add(keyOf(f, c));
+      if (c.value == null) { st.exc = 'NullPointerException'; st.out.push({ text: 'Exception in thread "main" java.lang.NullPointerException', err: true }); break; }
+      const o = st.heap.find(o => o.id === c.value);
+      const fl = o && o.fields.find(x => x.name === op.field);
+      if (!fl) throw new Error('unknown field ' + op.field);
+      fl.value = readValue(f, op, reads); break;
+    }
+    case 'print': {
+      for (const r of op.reads || []) reads.add(keyOf(f, cellIn(f, r)));
+      st.out.push({ text: String(op.text) }); break;
+    }
+    default: throw new Error('unknown op ' + op.op);
+  }
+}
+function simulate(ex) {
+  const steps = [START, ...ex.steps], errs = [], snaps = [];
+  let st = structuredClone(EMPTY);
+  for (const step of steps) {
+    st = structuredClone(st);
+    const reads = new Set();
+    for (const op of step.ops || []) {
+      if (st.exc) break;
+      try { applyOp(ex, st, op, reads); } catch (e) { errs.push('Step "' + step.id + '": ' + e.message); }
+    }
+    snaps.push({ st, reads });
+  }
+  const prints = [];
+  snaps.forEach((s, i) => { const before = i ? snaps[i - 1].st.out.length : 0; s.st.out.slice(before).forEach(o => prints.push({ step: i, line: steps[i].line, text: o.text, err: !!o.err })); });
+  return { steps, snaps, prints, errs };
+}
+
+/* scaffold: the cells a student fills at a snapshot, keyed "method.name" */
+function scaffold(st) {
+  const seen = {};
+  return st.frames.map((f, d) => {
+    seen[f.method] = (seen[f.method] || 0) + 1;
+    const m = seen[f.method] > 1 ? f.method + '#' + seen[f.method] : f.method;
+    return { method: f.method, fid: f.fid, depth: d, cells: f.cells.map(c => ({ key: m + '.' + c.name, name: c.name, type: c.type, ref: c.ref, actual: c.value })) };
+  });
+}
+
+function validate(ex, sim) {
+  const errs = [...sim.errs], ids = new Map();
+  sim.steps.forEach((s, i) => { if (ids.has(s.id)) errs.push('Duplicate step id: ' + s.id); ids.set(s.id, i); });
+  const P = ex.predict || {};
+  if (!(P.snapshots || []).length) errs.push('predict.snapshots needs at least one memory snapshot');
+  for (const h of (P.output && P.output.hints) || []) {
+    if (!ids.has(h.divergeAt)) errs.push('Output hint: unknown divergeAt ' + h.divergeAt);
+    if (!sim.prints[h.line]) errs.push('Output hint: no output line ' + h.line);
+  }
+  for (const cp of P.snapshots || []) {
+    if (!ids.has(cp.at)) { errs.push('Snapshot: unknown step ' + cp.at); continue; }
+    const st = sim.snaps[ids.get(cp.at)].st;
+    const targets = new Set(['heap.count', ...scaffold(st).flatMap(f => f.cells.map(c => c.key)), ...st.heap.flatMap(o => o.fields.map(fl => o.id + '.' + fl.name))]);
+    for (const h of cp.hints || []) {
+      if (!targets.has(h.target)) errs.push('Snapshot ' + cp.at + ': unknown target ' + h.target);
+      if (!ids.has(h.divergeAt)) errs.push('Snapshot ' + cp.at + ': unknown divergeAt ' + h.divergeAt);
+    }
+  }
+  const texts = [ex.title, ex.summary, ...ex.steps.flatMap(s => [s.explain, s.rule]), ...((P.output && P.output.hints) || []).map(h => h.why), ...(P.snapshots || []).flatMap(c => [c.prompt, ...(c.hints || []).map(h => h.why)])];
+  for (const l of LANGS) if (texts.some(t => t && typeof t === 'object' && !t[l])) { errs.push('Missing "' + l + '" text in some fields'); }
+  return { errs, ids };
+}
+
+/* ==================== EVALUATION ==================== */
+const norm = v => String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, '').replace(/^java\.lang\./, '');
+const whenOk = (h, key) => h.when === '*' || [].concat(h.when).map(norm).includes(key);
+
+function evaluate() {
+  const items = [], sim = S.sim;
+  const hints = (S.ex.predict.output && S.ex.predict.output.hints) || [];
+  sim.prints.forEach((p, k) => {
+    const g = S.out[k] || '', ok = p.err ? norm(g).includes('nullpointerexception') : norm(g) === norm(p.text);
+    const it = { group: 'out', ok, reveal: p.step, label: T('lPrint', p.line), expected: p.text, given: g.trim() };
+    if (!ok) {
+      const h = hints.find(h => h.line === k && whenOk(h, norm(g)));
+      it.diverge = h ? S.ids.get(h.divergeAt) : p.step;
+      it.why = h ? tx(h.why) : T('gPrint', p.text);
+    }
+    items.push(it);
+  });
+  S.ex.predict.snapshots.forEach((cp, ci) => {
+    const idx = S.ids.get(cp.at), st = sim.snaps[idx].st;
+    const cells = scaffold(st).flatMap(f => f.cells.map(c => ({ ...c, fid: f.fid, method: f.method })));
+    const D = S.draw[ci], A = st.heap, mine = D.objs;
+    const refOk = (g, actual, map) => actual == null ? g === null : (g != null && map[g] === actual);
+    const valOk = (c, g, map) => c.ref ? refOk(g, c.actual, map) : (g !== undefined && norm(g) === norm(c.actual));
+    const score = map => {
+      let s = 0;
+      for (const c of cells) if (valOk(c, D.vals[c.key], map)) s++;
+      for (const o of mine) { const a = A.find(x => x.id === map[o.id]); if (a) for (const fl of a.fields) if (valOk({ ref: fl.ref, actual: fl.value }, D.vals[o.id + '.' + fl.name], map)) s++; }
+      return s;
+    };
+    let best = {}, bestS = -1;
+    (function search(k, used, map) {
+      if (k === mine.length) { const s = score(map); if (s > bestS) { bestS = s; best = { ...map }; } return; }
+      for (const a of [...A.map(o => o.id), null]) {
+        if (a && used.has(a)) continue;
+        map[mine[k].id] = a; if (a) used.add(a);
+        search(k + 1, used, map);
+        if (a) used.delete(a);
+      }
+    })(0, new Set(), {});
+    const addrMine = id => { const o = mine.find(o => o.id === id); return o ? '@' + o.addr : '?'; };
+    const showA = (ref, v) => ref ? (v == null ? 'null' : '@' + A.find(o => o.id === v).addr) : String(v);
+    const showG = (ref, g) => g === undefined || g === '' ? T('nothing') : ref ? (g === null ? 'null' : T('arrowTo', addrMine(g))) : String(g).trim();
+    const push = (target, mark, label, ref, actual, g, ok, lastFn) => {
+      const it = { group: 'mem', cp: ci, ok, reveal: idx, label, mark, expected: showA(ref, actual), given: showG(ref, g) };
+      if (!ok) {
+        const key = ref ? (g === null ? 'null' : 'wrong') : norm(g);
+        const h = (cp.hints || []).find(h => h.target === target && whenOk(h, key));
+        it.diverge = h ? S.ids.get(h.divergeAt) : lastFn();
+        it.why = h ? tx(h.why) : T('gChange', label, it.expected, it.given);
+      }
+      items.push(it);
+    };
+    for (const c of cells) push(c.key, c.key, T('lCell', c.name, c.method), c.ref, c.actual, D.vals[c.key], valOk(c, D.vals[c.key], best),
+      () => lastChange(idx, s => { const f = s.frames.find(f => f.fid === c.fid); const x = f && f.cells.find(x => x.name === c.name); return x ? JSON.stringify(x.value) : '#'; }));
+    for (const a of A) {
+      const o = mine.find(o => best[o.id] === a.id);
+      if (!o) continue;
+      for (const fl of a.fields) {
+        const g = D.vals[o.id + '.' + fl.name];
+        push(a.id + '.' + fl.name, o.id + '.' + fl.name, T('lField', fl.name, a.addr), fl.ref, fl.value, g, valOk({ ref: fl.ref, actual: fl.value }, g, best),
+          () => lastChange(idx, s => { const x = s.heap.find(x => x.id === a.id); return x ? JSON.stringify(x.fields.find(y => y.name === fl.name).value) : '#'; }));
+      }
+    }
+    const okCount = mine.length === A.length;
+    const it = { group: 'mem', cp: ci, ok: okCount, reveal: idx, label: T('lCount'), mark: 'heap.count', expected: String(A.length), given: String(mine.length) };
+    if (!okCount) {
+      const h = (cp.hints || []).find(h => h.target === 'heap.count' && whenOk(h, mine.length > A.length ? 'more' : 'less'));
+      it.diverge = h ? S.ids.get(h.divergeAt) : lastChange(idx, s => String(s.heap.length));
+      it.why = h ? tx(h.why) : T('gCount', A.length, mine.length);
+    }
+    items.push(it);
+  });
+  return items;
+}
+function lastChange(idx, sig) {
+  for (let i = idx; i > 0; i--) if (sig(S.sim.snaps[i].st) !== sig(S.sim.snaps[i - 1].st)) return i;
+  return idx;
+}
+
+/* ==================== RENDER ==================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const TOK = /(\/\/.*$)|\b(class|public|static|void|new|return|if|else|while|for)\b|\b(int|boolean|long|double|char|null|true|false)\b|\b(\d+)\b|\b([A-Z]\w*)\b/g;
+const hl = line => line.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+  .replace(TOK, (m, c, kw, pr, n) => '<span class="' + (c ? 'tc' : kw ? 'tk' : pr ? 'tp' : n ? 'tn' : 'tt') + '">' + m + '</span>');
+
+const S = { ex: null, sim: null, ids: null, phase: 'predict', i: 0, playing: false, timer: 0, draw: [], out: [], items: [], divAt: {}, seen: new Set(), nextId: 1 };
+
+function renderCode(cur, snaps) {
+  const el = $('#code');
+  el.setAttribute('aria-label', T('codeLabel'));
+  el.innerHTML = S.ex.code.map((l, k) => '<div class="ln' + (k + 1 === cur ? ' cur' : '') + (snaps && snaps.includes(k + 1) ? ' snap" data-tag="' + esc(T('snapTag')) : '') + '"><i>' + (k + 1) + '</i><span>' + (hl(l) || ' ') + '</span></div>').join('');
+  const c = el.querySelector('.cur');
+  if (c && el.scrollHeight > el.clientHeight + 4) el.scrollTo({ top: c.offsetTop - el.clientHeight / 2, behavior: 'smooth' });
+}
+
+/* A board model: { frames:[{title,depth,ghost,fresh,active,cells:[cell]}], objs:[{id,addr,cls,fresh,chg,orphan,fields:[cell]}], addr(id), marks:Set, countBad }
+   cell: { key, name, type, ref, value, chg, read } ; mode: 'run' | 'edit' | 'mine' */
+function valueHtml(c, m, mode, ci) {
+  const bad = m.marks && m.marks.has(c.key) ? ' bad' : '';
+  if (mode === 'edit' && !c.ref)
+    return '<input class="v' + bad + '" data-k="' + esc(c.key) + '" value="' + esc(c.value == null ? '' : c.value) + '" placeholder="?" autocomplete="off" spellcheck="false"' +
+      (/int|long|short|byte|double|float/.test(c.type) ? ' inputmode="decimal"' : '') + ' aria-label="' + esc(T('valueOf', c.name)) + '">';
+  if (mode === 'edit') {
+    const lbl = c.value === undefined ? T('choose') : c.value === null ? 'null' : '@' + m.addr(c.value);
+    return '<div class="v slot' + (c.value === undefined ? ' unset' : c.value === null ? ' nul' : '') + '" role="button" tabindex="0" data-k="' + esc(c.key) + '" data-c="' + ci + '" aria-label="' + esc(T('refOf', c.name, lbl)) + '">' +
+      esc(lbl) + '<span class="dot"' + (c.value ? ' data-to="' + esc(c.value) + '"' : '') + ' data-c="' + ci + '"></span></div>';
+  }
+  const cls = 'v' + (c.chg ? ' chg' : '') + (c.read ? ' read' : '') + bad;
+  if (c.ref && c.value != null)
+    return '<div class="' + cls + '">@' + esc(m.addr(c.value)) + (c.dead ? '' : '<span class="dot" data-to="' + esc(c.value) + '" data-c="' + ci + '"' + (c.chg ? ' data-hot="1"' : '') + '></span>') + '</div>';
+  const t = c.value === undefined || c.value === '' ? '?' : c.value === null ? 'null' : String(c.value);
+  return '<div class="' + cls + (c.value == null ? ' nul' : '') + '">' + esc(t) + '</div>';
+}
+const cellHtml = (c, m, mode, ci) => '<div class="cell"><div class="cn">' + esc(c.name) + '<small>' + esc(c.type) + '</small></div>' + valueHtml(c, m, mode, ci) + '</div>';
+function boardHtml(m, mode) {
+  const fr = [...(m.ghosts || []), ...[...m.frames].reverse()].map(f =>
+    '<div class="frame c' + (f.depth % 4) + (f.ghost ? ' ghost' : '') + (f.fresh ? ' fresh' : '') + '"><header><b>' + esc(f.title) + '()</b><span>' +
+    (f.ghost ? T('destroyed') : f.active ? T('active') : '') + '</span></header><div class="cells">' +
+    (f.cells.length ? f.cells.map(c => cellHtml(f.ghost ? { ...c, dead: true } : c, m, f.ghost ? 'run' : mode, f.depth % 4)).join('') : '<div class="empty">' + T('noCells') + '</div>') + '</div></div>').join('');
+  const objs = m.objs.map(o =>
+    '<div class="obj' + (o.fresh ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(o.cls) +
+    (mode === 'edit' ? '</span><button class="del" type="button" data-del="' + esc(o.id) + '" aria-label="' + esc(T('delObj', o.addr)) + '">×</button>' : '</span>') + '</header>' +
+    (o.orphan ? '<div class="orph">' + T('orphan') + '</div>' : '') +
+    '<div class="fields">' + o.fields.map(fl => cellHtml(fl, m, mode, 'k')).join('') + '</div></div>').join('');
+  const add = mode === 'edit' ? Object.keys(S.ex.classes).map(c => '<button class="add" type="button" data-add="' + esc(c) + '">' + esc(T('newObj', c)) + '</button>').join('') : '';
+  return '<svg aria-hidden="true"></svg><div class="zone sz"><div class="zh"><b>Stack</b><span>' + T('stackSub') + '</span></div>' + (fr || '<div class="empty">' + T('empty') + '</div>') +
+    '</div><div class="zone hz' + (m.countBad ? ' bad' : '') + '"><div class="zh"><b>Heap</b><span>' + T('heapSub') + '</span></div>' + (objs || (mode === 'edit' ? '' : '<div class="empty">' + T('noObjs') + '</div>')) + add + '</div>';
+}
+
+function drawWires(board, animate, tmp) {
+  if (!board || board.offsetParent === null) return;
+  const b = board.getBoundingClientRect(), svg = board.querySelector('svg');
+  if (!svg) return;
+  const byTarget = {};
+  let paths = '';
+  for (const dot of board.querySelectorAll('.dot[data-to]')) {
+    const o = board.querySelector('.obj[data-id="' + CSS.escape(dot.dataset.to) + '"]');
+    if (!o) continue;
+    const n = byTarget[dot.dataset.to] = (byTarget[dot.dataset.to] || 0) + 1;
+    const a = dot.getBoundingClientRect(), t = o.getBoundingClientRect();
+    const sx = a.left + a.width / 2 - b.left, sy = a.top + a.height / 2 - b.top;
+    const left = t.left - b.left > sx - 20;
+    const ex = left ? t.left - b.left - 4 : t.right - b.left + 4, ey = t.top - b.top + 10 + n * 8;
+    const dx = Math.max(24, Math.abs(ex - sx) / 2) * (left ? 1 : -1);
+    paths += '<path pathLength="1" marker-end="url(#mk' + dot.dataset.c + ')" class="w c' + dot.dataset.c + (animate && dot.dataset.hot ? ' hot' : '') +
+      '" d="M' + sx + ',' + sy + ' C' + (sx + Math.abs(dx)) + ',' + sy + ' ' + (ex - dx) + ',' + ey + ' ' + ex + ',' + ey + '"/>';
+  }
+  if (tmp) paths += '<path class="w tmp c' + tmp.c + '" d="M' + (tmp.sx - b.left) + ',' + (tmp.sy - b.top) + ' L' + (tmp.x - b.left) + ',' + (tmp.y - b.top) + '"/>';
+  svg.innerHTML = '<defs>' + ['0', '1', '2', '3', 'k'].map(c => '<marker id="mk' + c + '" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="m' + c + '" d="M0,0L10,5L0,10z"/></marker>').join('') + '</defs>' + paths;
+}
+
+/* ---------- predict phase ---------- */
+const cpFrames = ci => scaffold(S.sim.snaps[S.ids.get(S.ex.predict.snapshots[ci].at)].st);
+function editModel(ci, marks) {
+  const frames = cpFrames(ci), D = S.draw[ci];
+  return {
+    frames: frames.map((f, d) => ({ title: f.method, depth: d, active: d === frames.length - 1,
+      cells: f.cells.map(c => ({ key: c.key, name: c.name, type: c.type, ref: c.ref, value: D.vals[c.key] })) })),
+    objs: D.objs.map(o => ({ id: o.id, addr: o.addr, cls: o.cls, fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: D.vals[o.id + '.' + fl.name] })) })),
+    addr: id => (D.objs.find(o => o.id === id) || { addr: '????' }).addr,
+    marks, countBad: marks && marks.has('heap.count')
+  };
+}
+function renderPredict() {
+  $('#cpPrompt').textContent = tx(S.ex.predict.snapshots[0].prompt);
+  $('#pboard').innerHTML = boardHtml(editModel(0), 'edit');
+  $('#pout').innerHTML = S.sim.prints.map((p, k) => '<div class="oline"><label for="o' + k + '">' + esc(T('outLine', p.line)) + '</label><input id="o' + k + '" data-o="' + k + '" value="' + esc(S.out[k] || '') + '" placeholder="' + esc(T('outPh')) + '" autocomplete="off" spellcheck="false"></div>').join('');
+  renderCode(null, S.ex.predict.snapshots.map(c => S.sim.steps[S.ids.get(c.at)].line));
+  requestAnimationFrame(() => drawWires($('#pboard')));
+  updateSubmit();
+}
+function missing() {
+  let n = S.sim.prints.filter((p, k) => !(S.out[k] || '').trim()).length;
+  S.ex.predict.snapshots.forEach((cp, ci) => {
+    const D = S.draw[ci];
+    for (const f of cpFrames(ci)) for (const c of f.cells) { const v = D.vals[c.key]; if (v === undefined || (!c.ref && !String(v).trim())) n++; }
+    for (const o of D.objs) for (const fl of o.fields) { const v = D.vals[o.id + '.' + fl.name]; if (v === undefined || (!fl.ref && !String(v).trim())) n++; }
+  });
+  return n;
+}
+function updateSubmit() {
+  const n = missing();
+  $('#go').disabled = n > 0;
+  $('#leftMsg').textContent = n ? (n === 1 ? T('missing1') : T('missingN', n)) : T('ready');
+}
+function newObj(cls) {
+  const D = S.draw[0], taken = new Set(D.objs.map(o => o.addr));
+  let addr; do { addr = String(1000 + Math.floor(Math.random() * 9000)); } while (taken.has(addr));
+  const o = { id: 's' + S.nextId++, addr, cls, fields: S.ex.classes[cls].fields.map(f => ({ name: f.name, type: f.type, ref: !PRIMS.has(f.type) })) };
+  D.objs.push(o);
+  return o;
+}
+function setRef(key, id) {
+  const D = S.draw[0];
+  if (id === undefined) delete D.vals[key]; else D.vals[key] = id;
+  renderPredict();
+}
+
+/* picker for reference slots (tap / keyboard) */
+const picker = $('#picker');
+function openPicker(slot) {
+  const key = slot.dataset.k, D = S.draw[0], r = slot.getBoundingClientRect();
+  picker.innerHTML = '<small>' + esc(T('pickTitle', key.split('.').pop())) + '</small><button data-pick="null">null</button>' +
+    D.objs.map(o => '<button data-pick="' + esc(o.id) + '">' + esc(T('pickAddr', o.addr, o.cls)) + '</button>').join('') +
+    Object.keys(S.ex.classes).map(c => '<button data-pick="+' + esc(c) + '">' + esc(T('pickNew', c)) + '</button>').join('') +
+    (D.vals[key] !== undefined ? '<button data-pick="clear">' + esc(T('pickClear')) + '</button>' : '');
+  picker.dataset.k = key;
+  picker.hidden = false;
+  const w = picker.offsetWidth, h = picker.offsetHeight;
+  picker.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  picker.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  picker.querySelector('button').focus();
+}
+const closePicker = () => { picker.hidden = true; };
+picker.addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const key = picker.dataset.k, v = b.dataset.pick;
+  closePicker();
+  if (v === 'null') setRef(key, null);
+  else if (v === 'clear') setRef(key, undefined);
+  else if (v[0] === '+') setRef(key, newObj(v.slice(1)).id);
+  else setRef(key, v);
+});
+
+/* drag from a reference slot to an object */
+let drag = null;
+const pb = $('#pboard');
+pb.addEventListener('pointerdown', e => {
+  const slot = e.target.closest('.slot'); if (!slot) return;
+  const d = slot.querySelector('.dot').getBoundingClientRect();
+  drag = { slot, key: slot.dataset.k, c: slot.dataset.c, x0: e.clientX, y0: e.clientY, sx: d.left + d.width / 2, sy: d.top + d.height / 2, moved: false };
+  slot.setPointerCapture(e.pointerId);
+});
+pb.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+  drag.moved = true;
+  pb.querySelectorAll('.obj.target').forEach(o => o.classList.remove('target'));
+  const o = document.elementFromPoint(e.clientX, e.clientY);
+  const t = o && o.closest('#pboard .obj'); if (t) t.classList.add('target');
+  drawWires(pb, false, { c: drag.c, sx: drag.sx, sy: drag.sy, x: e.clientX, y: e.clientY });
+});
+pb.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) return openPicker(d.slot);
+  const o = document.elementFromPoint(e.clientX, e.clientY), t = o && o.closest('#pboard .obj');
+  if (t) setRef(d.key, t.dataset.id); else { pb.querySelectorAll('.obj.target').forEach(o => o.classList.remove('target')); drawWires(pb); }
+});
+pb.addEventListener('pointercancel', () => { drag = null; drawWires(pb); });
+pb.addEventListener('keydown', e => { const s = e.target.closest('.slot'); if (s && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPicker(s); } });
+pb.addEventListener('click', e => {
+  const a = e.target.closest('[data-add]'); if (a) { newObj(a.dataset.add); renderPredict(); return; }
+  const d = e.target.closest('[data-del]');
+  if (d) {
+    const D = S.draw[0], id = d.dataset.del;
+    D.objs = D.objs.filter(o => o.id !== id);
+    for (const k of Object.keys(D.vals)) if (D.vals[k] === id || k.startsWith(id + '.')) delete D.vals[k];
+    renderPredict();
+  }
+});
+pb.addEventListener('input', e => { if (e.target.dataset.k) { S.draw[0].vals[e.target.dataset.k] = e.target.value; updateSubmit(); } });
+$('#pout').addEventListener('input', e => { if (e.target.dataset.o) { S.out[+e.target.dataset.o] = e.target.value; updateSubmit(); } });
+document.addEventListener('pointerdown', e => { if (!picker.hidden && !picker.contains(e.target) && !e.target.closest('.slot')) closePicker(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !picker.hidden) closePicker(); });
+addEventListener('scroll', closePicker, { passive: true });
+
+/* ---------- run phase ---------- */
+function reachable(st) {
+  const seen = new Set(), todo = [];
+  for (const f of st.frames) for (const c of f.cells) if (c.ref && c.value != null) todo.push(c.value);
+  while (todo.length) {
+    const id = todo.pop(); if (seen.has(id)) continue; seen.add(id);
+    const o = st.heap.find(o => o.id === id);
+    if (o) for (const fl of o.fields) if (fl.ref && fl.value != null) todo.push(fl.value);
+  }
+  return seen;
+}
+function runModel(i) {
+  const sn = S.sim.snaps[i], st = sn.st, prev = i ? S.sim.snaps[i - 1].st : EMPTY, live = reachable(st);
+  const pf = new Map(prev.frames.map(f => [f.fid, f]));
+  const cells = (f, old) => f.cells.map(c => {
+    const oc = old && old.cells.find(x => x.name === c.name);
+    return { key: keyOf(f, c), name: c.name, type: c.type, ref: c.ref, value: c.value, chg: !oc || oc.value !== c.value, read: sn.reads.has(keyOf(f, c)) };
+  });
+  const all = [...prev.heap, ...st.heap];
+  return {
+    frames: st.frames.map((f, d) => ({ title: f.method, depth: d, fresh: !pf.has(f.fid), active: d === st.frames.length - 1, cells: cells(f, pf.get(f.fid)) })),
+    ghosts: prev.frames.filter(f => !st.frames.some(g => g.fid === f.fid)).reverse()
+      .map(f => ({ title: f.method, depth: prev.frames.indexOf(f), ghost: true, cells: f.cells.map(c => ({ key: keyOf(f, c), name: c.name, type: c.type, ref: c.ref, value: c.value })) })),
+    objs: st.heap.map(o => {
+      const old = prev.heap.find(x => x.id === o.id);
+      return { id: o.id, addr: o.addr, cls: o.cls, fresh: !old, chg: !old, orphan: !live.has(o.id),
+        fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: fl.value, chg: !!old && old.fields.find(x => x.name === fl.name).value !== fl.value })) };
+    }),
+    addr: id => (all.find(o => o.id === id) || { addr: '????' }).addr
+  };
+}
+
+function judge() {
+  S.items = evaluate();
+  S.divAt = {};
+  for (const it of S.items) if (!it.ok) (S.divAt[it.diverge] ||= []).push(it);
+}
+function startRun() {
+  judge();
+  S.seen = new Set();
+  setPhase('run');
+  go(0);
+  $('#app').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderTimeline() {
+  const cps = new Set(S.ex.predict.snapshots.map(c => S.ids.get(c.at)));
+  $('#tl').innerHTML = S.sim.steps.map((s, k) => '<button type="button" data-i="' + k + '" class="' + (k < S.i ? 'past' : '') + (k === S.i ? ' now' : '') +
+    (S.divAt[k] ? ' dv' : cps.has(k) ? ' cp' : '') + '" aria-label="' + esc((k ? T('step', k) : T('start')) + (S.divAt[k] ? T('divHere') : '')) + '"></button>').join('');
+}
+function renderExplain(step) {
+  const d = S.divAt[S.i] || [];
+  $('#explain').innerHTML = '<p>' + esc(step.explain ? tx(step.explain) : T('startExplain')) + '</p>' + (step.rule ? '<p class="rule"><b>' + T('rule') + '</b> ' + esc(tx(step.rule)) + '</p>' : '') +
+    (d.length ? '<div class="dvg"><h4>' + T('divTitle') + '</h4>' +
+      d.map(it => '<p>' + T('divLine', esc(cap(it.label)), esc(it.given || T('nothing')), esc(it.expected), esc(it.why)) + '</p>').join('') + '</div>' : '');
+}
+function renderResults() {
+  const last = S.sim.steps.length - 1, done = S.i === last;
+  const row = it => {
+    const shown = S.i >= it.reveal;
+    const pill = !shown ? '<span class="pill wait">' + T('pending') + '</span>' : it.ok ? '<span class="pill ok">' + T('good') + '</span>' : '<span class="pill bad">' + T('fail') + '</span>';
+    return '<div class="res"><b>' + esc(cap(it.label)) + '</b>' + pill + '<p class="yours">' + esc(T('yours', it.given || T('nothing'))) + '</p>' +
+      (shown && !it.ok ? '<p>' + esc(T('reality', it.expected, it.why)) + '</p>' : '') + '</div>';
+  };
+  const out = S.items.filter(i => i.group === 'out'), mem = S.items.filter(i => i.group === 'mem');
+  const memShown = mem.length && S.i >= mem[0].reveal, memOk = mem.filter(i => i.ok).length;
+  const okAll = S.items.filter(i => i.ok).length;
+  $('#results').innerHTML = '<h3>' + esc(done ? T('score', okAll, S.items.length) : T('yourPred')) + '</h3>' +
+    '<h4>' + T('console') + '</h4>' + out.map(row).join('') +
+    '<h4>' + T('memPhoto') + (memShown ? esc(T('memScore', memOk, mem.length)) : '') + '</h4>' +
+    (memShown ? (mem.filter(i => !i.ok).map(row).join('') || '<div class="res"><p>' + T('allGood') + '</p></div>')
+      : '<div class="res"><p class="yours">' + esc(T('memLater', S.sim.steps[mem[0] ? mem[0].reveal : 0].line)) + '</p></div>');
+}
+
+function go(i) {
+  const last = S.sim.steps.length - 1;
+  S.i = Math.max(0, Math.min(last, i));
+  if (S.divAt[S.i]) S.seen.add(S.i);
+  const step = S.sim.steps[S.i], st = S.sim.snaps[S.i].st, prev = S.i ? S.sim.snaps[S.i - 1].st : EMPTY;
+  renderCode(step.line);
+  $('#rboard').innerHTML = boardHtml(runModel(S.i), 'run');
+  $('#rout').innerHTML = st.out.length ? st.out.map((l, k) => '<div class="' + (k >= prev.out.length ? 'new ' : '') + (l.err ? 'err' : '') + '">' + esc(l.text) + '</div>').join('') : '<div class="none">' + T('noOutput') + '</div>';
+  const ci = S.ex.predict.snapshots.findIndex(c => S.ids.get(c.at) === S.i);
+  $('#mine').hidden = ci < 0;
+  if (ci >= 0) $('#mboard').innerHTML = boardHtml(editModel(ci, new Set(S.items.filter(it => it.cp === ci && !it.ok).map(it => it.mark))), 'mine');
+  renderExplain(step);
+  renderTimeline();
+  renderResults();
+  $('#count').textContent = S.i === 0 ? T('before') : T('stepOf', S.i, last);
+  $('#bPrev').disabled = $('#bFirst').disabled = S.i === 0;
+  $('#bNext').disabled = S.i === last;
+  requestAnimationFrame(() => { drawWires($('#rboard'), true); drawWires($('#mboard')); });
+}
+function stop() { S.playing = false; clearTimeout(S.timer); $('#bPlay').textContent = T('play'); }
+function tick() {
+  const last = S.sim.steps.length - 1;
+  if (S.i >= last) return stop();
+  const fresh = S.divAt[S.i + 1] && !S.seen.has(S.i + 1);
+  go(S.i + 1);
+  if (fresh || S.i >= last) return stop();
+  S.timer = setTimeout(tick, +$('#speed').value);
+}
+function play() {
+  if (S.playing) return stop();
+  if (S.i >= S.sim.steps.length - 1) go(0);
+  S.playing = true; $('#bPlay').textContent = T('pause');
+  S.timer = setTimeout(tick, 350);
+}
+
+function setPhase(p) {
+  S.phase = p; stop(); closePicker();
+  $('#predict').hidden = p !== 'predict';
+  $('#run').hidden = p !== 'run';
+  $('#app').classList.toggle('running', p === 'run');
+  $('#ph1').classList.toggle('on', p === 'predict');
+  $('#ph2').classList.toggle('on', p === 'run');
+  if (p === 'predict') renderPredict();
+}
+
+function renderExerciseHead() {
+  $('#exNum').textContent = T('exN', S.ex.number);
+  $('#exTitle').textContent = tx(S.ex.title);
+  $('#exSum').textContent = tx(S.ex.summary);
+  $('#exSel').innerHTML = EXERCISES.map((e, k) => '<option value="' + k + '"' + (e === S.ex ? ' selected' : '') + '>' + esc(T('exN', e.number) + ': ' + tx(e.title)) + '</option>').join('');
+}
+function load(idx) {
+  const ex = EXERCISES[idx], sim = simulate(ex), v = validate(ex, sim);
+  Object.assign(S, { ex, sim, ids: v.ids, i: 0, items: [], divAt: {}, seen: new Set(), out: [], draw: (ex.predict.snapshots || []).map(() => ({ vals: {}, objs: [] })) });
+  const box = $('#errs');
+  box.hidden = !v.errs.length;
+  box.textContent = v.errs.length ? T('dataErr') + '\n' + v.errs.join('\n') : '';
+  if (v.errs.length) console.error(v.errs);
+  renderExerciseHead();
+  setPhase('predict');
+}
+
+/* ---------- language ---------- */
+const root = document.documentElement;
+function applyStatic() {
+  root.lang = lang;
+  document.querySelectorAll('[data-i]').forEach(el => { el.textContent = T(el.dataset.i); });
+  document.querySelectorAll('[data-i-html]').forEach(el => { el.innerHTML = T(el.dataset.iHtml); });
+  document.querySelectorAll('[data-i-aria]').forEach(el => { el.setAttribute('aria-label', T(el.dataset.iAria)); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  $('#bPlay').textContent = T(S.playing ? 'pause' : 'play');
+  syncTheme();
+}
+function setLang(l) {
+  lang = l;
+  try { localStorage.setItem('jx-lang', l); } catch (e) {}
+  applyStatic();
+  if (!S.ex) return;
+  renderExerciseHead();
+  if (S.phase === 'predict') renderPredict(); else { judge(); go(S.i); }
+}
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+
+/* ---------- theme: own attribute, so the host's data-theme can't override the user's choice ---------- */
+const stored = () => { try { return localStorage.getItem('jx-look'); } catch (e) { return null; } };
+const auto = () => root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+const redraw = () => requestAnimationFrame(() => { drawWires($('#pboard')); drawWires($('#rboard')); drawWires($('#mboard')); });
+function syncTheme() { $('#theme').textContent = T(root.dataset.look === 'dark' ? 'light' : 'dark'); redraw(); }
+$('#theme').addEventListener('click', () => {
+  root.dataset.look = root.dataset.look === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('jx-look', root.dataset.look); } catch (e) {}
+  syncTheme();
+});
+const themeMO = new MutationObserver(() => { if (!stored()) { root.dataset.look = auto(); syncTheme(); } });
+themeMO.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!stored()) { root.dataset.look = auto(); syncTheme(); } });
+
+/* ---------- events ---------- */
+$('#exSel').addEventListener('change', e => load(+e.target.value));
+$('#go').addEventListener('click', startRun);
+$('#bFirst').addEventListener('click', () => { stop(); go(0); });
+$('#bPrev').addEventListener('click', () => { stop(); go(S.i - 1); });
+$('#bNext').addEventListener('click', () => { stop(); go(S.i + 1); });
+$('#bPlay').addEventListener('click', play);
+$('#tl').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { stop(); go(+b.dataset.i); } });
+$('#again').addEventListener('click', () => { load(+$('#exSel').value); scrollTo({ top: 0, behavior: 'smooth' }); });
+document.addEventListener('keydown', e => {
+  if (S.phase !== 'run' || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') { stop(); go(S.i + 1); }
+  else if (e.key === 'ArrowLeft') { stop(); go(S.i - 1); }
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); play(); }
+});
+const boardRO = new ResizeObserver(redraw);
+['#pboard', '#rboard', '#mboard'].forEach(s => boardRO.observe($(s)));
+if (document.fonts) document.fonts.ready.then(redraw);
+
+applyStatic();
+load(0);
+}
+</script>
+</body>
+</html>
