@@ -300,6 +300,8 @@ const LANGS = Object.keys(UI);
 let lang = LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en';
 const T = (k, ...a) => String((UI[lang] && UI[lang][k]) ?? UI.es[k] ?? k).replace(/\{(\d)\}/g, (m, i) => a[i] ?? '');
 const tx = v => v && typeof v === 'object' && !Array.isArray(v) ? (v[lang] ?? v.es ?? Object.values(v)[0]) : (v ?? '');
+/* nm: an identifier as the student sees it in the current language (exercise.names[lang]); unknown ids stay as they are */
+const nm = id => { const m = S.ex && S.ex.names && S.ex.names[lang]; return (m && Object.hasOwn(m, id)) ? m[id] : id; };
 
 /* ==================== EXERCISE DATA ====================
    An exercise is pure data; adding one never touches the engine.
@@ -321,6 +323,7 @@ const EXERCISES = [{
   summary: { es: 'Pasamos un objeto y un int a un método que los modifica. ¿Qué ve main al volver?',
              en: 'We pass an object and an int to a method that modifies them. What does main see afterwards?' },
   classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age', cambiar: 'change', per: 'person' } },
   code: [
     'class Persona { int edad; }',
     '',
@@ -349,16 +352,16 @@ const EXERCISES = [{
       rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
     { id: 'new-obj', line: 11, ops: [{ op: 'new', id: 'o1', addr: '4821', cls: 'Persona' }],
       explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @4821. Su campo edad se inicializa solo a 0.',
-                 en: 'First, new Persona() is evaluated: an object is created on the heap at address @4821. Its field edad is set to 0 automatically.' },
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @4821. Its field age is set to 0 automatically.' },
       rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
     { id: 'decl-per', line: 11, ops: [{ op: 'declare', name: 'per', type: 'Persona', value: 'o1' }],
       explain: { es: 'Después, el = copia la dirección @4821 en la celda nueva per. La celda per contiene una dirección y hace referencia al objeto. El objeto no está dentro de per: vive en el heap.',
-                 en: 'Then the = copies the address @4821 into the new cell per. The cell per contains an address and refers to the object. The object is not inside per: it lives on the heap.' },
+                 en: 'Then the = copies the address @4821 into the new cell person. The cell person contains an address and refers to the object. The object is not inside person: it lives on the heap.' },
       rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
     { id: 'edad-20', line: 12, ops: [{ op: 'setField', via: 'per', field: 'edad', value: 20 }],
       explain: { es: 'per.edad = 20: se lee la dirección que contiene per, se sigue la flecha hasta @4821 y se cambia el campo edad del objeto. La celda per no cambia.',
-                 en: 'per.edad = 20: the address in per is read, the arrow is followed to @4821 and the object’s field edad changes. The cell per does not change.' },
-      rule: { es: 'Solo cambia lo que está a la izquierda del =. "per.edad = x" cambia el objeto.', en: 'Only what is left of the = changes. "per.edad = x" changes the object.' } },
+                 en: 'person.age = 20: the address in person is read, the arrow is followed to @4821 and the object’s field age changes. The cell person does not change.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "per.edad = x" cambia el objeto.', en: 'Only what is left of the = changes. "person.age = x" changes the object.' } },
     { id: 'decl-num', line: 13, ops: [{ op: 'declare', name: 'num', type: 'int', value: 5 }],
       explain: { es: 'int num = 5 crea la celda num en el frame de main. Es primitiva: contiene el valor 5 directamente, sin flechas.',
                  en: 'int num = 5 creates the cell num in main’s frame. It is primitive: it contains the value 5 directly, no arrows.' },
@@ -366,31 +369,31 @@ const EXERCISES = [{
     { id: 'call', line: 14, ops: [{ op: 'call', method: 'cambiar', params: [
         { name: 'p', type: 'Persona', from: 'per' }, { name: 'n', type: 'int', from: 'num' }] }],
       explain: { es: 'Llamada cambiar(per, num). Se apila un frame nuevo con dos celdas nuevas: p recibe una copia de lo que contiene per (@4821) y n recibe una copia de lo que contiene num (5). En el heap sigue habiendo un solo objeto.',
-                 en: 'Call cambiar(per, num). A new frame is pushed with two new cells: p gets a copy of what per contains (@4821) and n gets a copy of what num contains (5). There is still only one object on the heap.' },
+                 en: 'Call change(person, num). A new frame is pushed with two new cells: p gets a copy of what person contains (@4821) and n gets a copy of what num contains (5). There is still only one object on the heap.' },
       rule: { es: 'Java pasa siempre por valor: los parámetros son celdas nuevas que reciben copias.', en: 'Java always passes by value: parameters are new cells that receive copies.' } },
     { id: 'n-100', line: 5, ops: [{ op: 'set', name: 'n', value: 100 }],
       explain: { es: 'n = 100 cambia la celda n del frame de cambiar. La celda num de main sigue con 5: n recibió una copia, no un vínculo.',
-                 en: 'n = 100 changes the cell n in cambiar’s frame. The cell num in main still holds 5: n got a copy, not a link.' },
+                 en: 'n = 100 changes the cell n in change’s frame. The cell num in main still holds 5: n got a copy, not a link.' },
       rule: { es: 'El = copia el contenido de una celda en otra. Nunca crea vínculos.', en: 'The = copies the content of one cell into another. It never creates links.' } },
     { id: 'edad-40', line: 6, ops: [{ op: 'setField', via: 'p', field: 'edad', value: 40 }],
       explain: { es: 'p.edad = 40: desde p se sigue la dirección @4821 hasta el objeto y se cambia su campo. Es el mismo objeto al que hace referencia per, así que per.edad también es ahora 40.',
-                 en: 'p.edad = 40: from p, the address @4821 is followed to the object and its field changes. It is the same object per refers to, so per.edad is now 40 too.' },
-      rule: { es: '"p.edad = x" cambia el objeto en el heap, no la celda p.', en: '"p.edad = x" changes the object on the heap, not the cell p.' } },
+                 en: 'p.age = 40: from p, the address @4821 is followed to the object and its field changes. It is the same object person refers to, so person.age is now 40 too.' },
+      rule: { es: '"p.edad = x" cambia el objeto en el heap, no la celda p.', en: '"p.age = x" changes the object on the heap, not the cell p.' } },
     { id: 'p-null', line: 7, ops: [{ op: 'set', name: 'p', value: null }],
       explain: { es: 'p = null cambia solo la celda p: ahora contiene null y su flecha desaparece. El objeto no se toca (sigue con edad 40) y per sigue conteniendo @4821.',
-                 en: 'p = null changes only the cell p: it now contains null and its arrow disappears. The object is untouched (edad is still 40) and per still contains @4821.' },
+                 en: 'p = null changes only the cell p: it now contains null and its arrow disappears. The object is untouched (age is still 40) and person still contains @4821.' },
       rule: { es: 'null es un valor que vive en una celda, nunca en un objeto. No borra ni vacía nada.', en: 'null is a value that lives in a cell, never in an object. It deletes and empties nothing.' } },
     { id: 'ret-cambiar', line: 8, ops: [{ op: 'return' }],
       explain: { es: 'cambiar termina y su frame se destruye, con sus celdas p y n. Volvemos a main, cuyas celdas no han cambiado.',
-                 en: 'cambiar ends and its frame is destroyed, together with its cells p and n. We are back in main, whose cells have not changed.' },
+                 en: 'change ends and its frame is destroyed, together with its cells p and n. We are back in main, whose cells have not changed.' },
       rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
     { id: 'print-num', line: 15, ops: [{ op: 'print', text: '5', reads: ['num'] }],
       explain: { es: 'Se lee la celda num: contiene 5. Se imprime 5.', en: 'The cell num is read: it contains 5. 5 is printed.' } },
     { id: 'print-edad', line: 16, ops: [{ op: 'print', text: '40', reads: ['per'] }],
-      explain: { es: 'Se lee per (@4821), se sigue la flecha hasta el objeto y se lee su campo edad: 40.', en: 'per is read (@4821), the arrow is followed to the object and its field edad is read: 40.' } },
+      explain: { es: 'Se lee per (@4821), se sigue la flecha hasta el objeto y se lee su campo edad: 40.', en: 'person is read (@4821), the arrow is followed to the object and its field age is read: 40.' } },
     { id: 'print-eq', line: 17, ops: [{ op: 'print', text: 'false', reads: ['per'] }],
       explain: { es: 'per == null compara el contenido de la celda per (@4821) con null. No son iguales, así que se imprime false.',
-                 en: 'per == null compares the content of the cell per (@4821) with null. They differ, so false is printed.' },
+                 en: 'person == null compares the content of the cell person (@4821) with null. They differ, so false is printed.' },
       rule: { es: '== compara el contenido de dos celdas (valores o direcciones).', en: '== compares the content of two cells (values or addresses).' } },
     { id: 'ret-main', line: 18, ops: [{ op: 'return' }],
       explain: { es: 'main termina y su frame se destruye. Ya no queda ninguna celda que contenga @4821: el objeto queda huérfano y el recolector de basura (GC) lo limpiará.',
@@ -401,16 +404,16 @@ const EXERCISES = [{
     output: { hints: [
       { line: 0, when: '100', divergeAt: 'n-100',
         why: { es: 'Esperabas que n = 100 cambiara num. Pero n es una celda nueva del frame de cambiar que recibió una copia de 5. El = cambia solo n.',
-               en: 'You expected n = 100 to change num. But n is a new cell in cambiar’s frame that got a copy of 5. The = changes only n.' } },
+               en: 'You expected n = 100 to change num. But n is a new cell in change’s frame that got a copy of 5. The = changes only n.' } },
       { line: 1, when: '20', divergeAt: 'edad-40',
         why: { es: 'p contiene la misma dirección que per (@4821): las dos hacen referencia al mismo objeto. p.edad = 40 cambia ese objeto en el heap, y per lo ve cambiado.',
-               en: 'p contains the same address as per (@4821): both refer to the same object. p.edad = 40 changes that object on the heap, and per sees the change.' } },
+               en: 'p contains the same address as person (@4821): both refer to the same object. p.age = 40 changes that object on the heap, and person sees the change.' } },
       { line: 1, when: ['nullpointerexception', 'npe', 'error', 'exception', 'excepción', 'excepcion'], divergeAt: 'p-null',
         why: { es: 'p = null cambia solo la celda p. per sigue conteniendo @4821, así que per.edad funciona sin problema.',
-               en: 'p = null changes only the cell p. per still contains @4821, so per.edad works fine.' } },
+               en: 'p = null changes only the cell p. person still contains @4821, so person.age works fine.' } },
       { line: 2, when: 'true', divergeAt: 'p-null',
         why: { es: 'p = null cambia la celda p del frame de cambiar, no la celda per de main. per sigue conteniendo @4821.',
-               en: 'p = null changes the cell p in cambiar’s frame, not the cell per in main. per still contains @4821.' } }
+               en: 'p = null changes the cell p in change’s frame, not the cell person in main. person still contains @4821.' } }
     ] },
     snapshots: [{
       at: 'p-null',
@@ -418,10 +421,10 @@ const EXERCISES = [{
       hints: [
         { target: 'main.per', when: 'null', divergeAt: 'p-null',
           why: { es: 'p = null cambia solo la celda p del frame de cambiar. per, en main, sigue conteniendo @4821.',
-                 en: 'p = null changes only the cell p in cambiar’s frame. per, in main, still contains @4821.' } },
+                 en: 'p = null changes only the cell p in change’s frame. person, in main, still contains @4821.' } },
         { target: 'main.per', when: 'wrong', divergeAt: 'call',
           why: { es: 'Al llamar a cambiar se copia la dirección, no el objeto: per y p contenían la misma dirección y hacían referencia al mismo objeto.',
-                 en: 'Calling cambiar copies the address, not the object: per and p contained the same address and referred to the same object.' } },
+                 en: 'Calling change copies the address, not the object: person and p contained the same address and referred to the same object.' } },
         { target: 'main.num', when: '100', divergeAt: 'n-100',
           why: { es: 'n = 100 cambia la celda n, que recibió una copia de 5. num sigue con 5: el = nunca crea vínculos.',
                  en: 'n = 100 changes the cell n, which got a copy of 5. num still holds 5: the = never creates links.' } },
@@ -431,15 +434,15 @@ const EXERCISES = [{
           why: { es: 'Tras p = null, la celda p contiene null: ya no hace referencia a ningún objeto.', en: 'After p = null, the cell p contains null: it no longer refers to any object.' } },
         { target: 'o1.edad', when: '20', divergeAt: 'edad-40',
           why: { es: 'p.edad = 40 cambia el objeto al que hacen referencia p y per. Solo hay uno, y ahora tiene edad 40.',
-                 en: 'p.edad = 40 changes the object that p and per refer to. There is only one, and its edad is now 40.' } },
+                 en: 'p.age = 40 changes the object that p and person refer to. There is only one, and its age is now 40.' } },
         { target: 'o1.edad', when: ['0', 'null'], divergeAt: 'p-null',
           why: { es: 'null nunca va dentro de un objeto ni lo vacía. p = null cambia la celda p; el objeto conserva edad 40.',
-                 en: 'null never goes inside an object and never empties it. p = null changes the cell p; the object keeps edad 40.' } },
+                 en: 'null never goes inside an object and never empties it. p = null changes the cell p; the object keeps age 40.' } },
         { target: 'heap.count', when: 'less', divergeAt: 'p-null',
-          why: { es: 'null no borra objetos. El objeto sigue en el heap, y per todavía llega a él.', en: 'null does not delete objects. The object is still on the heap, and per still reaches it.' } },
+          why: { es: 'null no borra objetos. El objeto sigue en el heap, y per todavía llega a él.', en: 'null does not delete objects. The object is still on the heap, and person still reaches it.' } },
         { target: 'heap.count', when: 'more', divergeAt: 'call',
           why: { es: 'Pasar per a cambiar copia la dirección, no el objeto. En todo el programa solo se ejecuta un new: hay un solo objeto.',
-                 en: 'Passing per to cambiar copies the address, not the object. Only one new runs in the whole program: there is just one object.' } }
+                 en: 'Passing person to change copies the address, not the object. Only one new runs in the whole program: there is just one object.' } }
       ]
     }]
   }
@@ -603,14 +606,14 @@ function evaluate() {
       }
       items.push(it);
     };
-    for (const c of cells) push(c.key, c.key, T('lCell', c.name, c.method), c.ref, c.actual, D.vals[c.key], valOk(c, D.vals[c.key], best),
+    for (const c of cells) push(c.key, c.key, T('lCell', nm(c.name), nm(c.method)), c.ref, c.actual, D.vals[c.key], valOk(c, D.vals[c.key], best),
       () => lastChange(idx, s => { const f = s.frames.find(f => f.fid === c.fid); const x = f && f.cells.find(x => x.name === c.name); return x ? JSON.stringify(x.value) : '#'; }));
     for (const a of A) {
       const o = mine.find(o => best[o.id] === a.id);
       if (!o) continue;
       for (const fl of a.fields) {
         const g = D.vals[o.id + '.' + fl.name];
-        push(a.id + '.' + fl.name, o.id + '.' + fl.name, T('lField', fl.name, a.addr), fl.ref, fl.value, g, valOk({ ref: fl.ref, actual: fl.value }, g, best),
+        push(a.id + '.' + fl.name, o.id + '.' + fl.name, T('lField', nm(fl.name), a.addr), fl.ref, fl.value, g, valOk({ ref: fl.ref, actual: fl.value }, g, best),
           () => lastChange(idx, s => { const x = s.heap.find(x => x.id === a.id); return x ? JSON.stringify(x.fields.find(y => y.name === fl.name).value) : '#'; }));
       }
     }
@@ -634,9 +637,24 @@ function lastChange(idx, sig) {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-const TOK = /(\/\/.*$)|\b(class|public|static|void|new|return|if|else|while|for)\b|\b(int|boolean|long|double|char|null|true|false)\b|\b(\d+)\b|\b([A-Z]\w*)\b/g;
-const hl = line => line.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
-  .replace(TOK, (m, c, kw, pr, n) => '<span class="' + (c ? 'tc' : kw ? 'tk' : pr ? 'tp' : n ? 'tn' : 'tt') + '">' + m + '</span>');
+/* tokenizer: works on the raw line, escapes every piece, translates identifiers with nm() */
+const KW = new Set(['class', 'public', 'private', 'protected', 'static', 'final', 'void', 'new', 'return', 'if', 'else', 'while', 'for', 'this', 'extends']);
+const PRIMKW = new Set(['int', 'boolean', 'long', 'short', 'byte', 'double', 'float', 'char', 'null', 'true', 'false']);
+const TOK = /(\/\/.*$)|\b([A-Za-z_]\w*)\b|\b(\d+)\b/g;
+const span = (cls, s) => '<span class="' + cls + '">' + esc(s) + '</span>';
+const hl = line => {
+  let html = '', at = 0;
+  line.replace(TOK, (m, c, id, n, pos) => {
+    html += esc(line.slice(at, pos)); at = pos + m.length;
+    if (c) html += span('tc', m);
+    else if (n) html += span('tn', m);
+    else if (KW.has(id)) html += span('tk', m);
+    else if (PRIMKW.has(id)) html += span('tp', m);
+    else { const t = nm(id); html += /^[A-Z]/.test(t) ? span('tt', t) : esc(t); }
+    return m;
+  });
+  return html + esc(line.slice(at));
+};
 
 const S = { ex: null, sim: null, ids: null, phase: 'predict', i: 0, playing: false, timer: 0, draw: [], out: [], items: [], divAt: {}, seen: new Set(), nextId: 1 };
 
@@ -654,10 +672,10 @@ function valueHtml(c, m, mode, ci) {
   const bad = m.marks && m.marks.has(c.key) ? ' bad' : '';
   if (mode === 'edit' && !c.ref)
     return '<input class="v' + bad + '" data-k="' + esc(c.key) + '" value="' + esc(c.value == null ? '' : c.value) + '" placeholder="?" autocomplete="off" spellcheck="false"' +
-      (/int|long|short|byte|double|float/.test(c.type) ? ' inputmode="decimal"' : '') + ' aria-label="' + esc(T('valueOf', c.name)) + '">';
+      (/int|long|short|byte|double|float/.test(c.type) ? ' inputmode="decimal"' : '') + ' aria-label="' + esc(T('valueOf', nm(c.name))) + '">';
   if (mode === 'edit') {
     const lbl = c.value === undefined ? T('choose') : c.value === null ? 'null' : '@' + m.addr(c.value);
-    return '<div class="v slot' + (c.value === undefined ? ' unset' : c.value === null ? ' nul' : '') + '" role="button" tabindex="0" data-k="' + esc(c.key) + '" data-c="' + ci + '" aria-label="' + esc(T('refOf', c.name, lbl)) + '">' +
+    return '<div class="v slot' + (c.value === undefined ? ' unset' : c.value === null ? ' nul' : '') + '" role="button" tabindex="0" data-k="' + esc(c.key) + '" data-c="' + ci + '" aria-label="' + esc(T('refOf', nm(c.name), lbl)) + '">' +
       esc(lbl) + '<span class="dot"' + (c.value ? ' data-to="' + esc(c.value) + '"' : '') + ' data-c="' + ci + '"></span></div>';
   }
   const cls = 'v' + (c.chg ? ' chg' : '') + (c.read ? ' read' : '') + bad;
@@ -666,18 +684,18 @@ function valueHtml(c, m, mode, ci) {
   const t = c.value === undefined || c.value === '' ? '?' : c.value === null ? 'null' : String(c.value);
   return '<div class="' + cls + (c.value == null ? ' nul' : '') + '">' + esc(t) + '</div>';
 }
-const cellHtml = (c, m, mode, ci) => '<div class="cell"><div class="cn">' + esc(c.name) + '<small>' + esc(c.type) + '</small></div>' + valueHtml(c, m, mode, ci) + '</div>';
+const cellHtml = (c, m, mode, ci) => '<div class="cell"><div class="cn">' + esc(nm(c.name)) + '<small>' + esc(nm(c.type)) + '</small></div>' + valueHtml(c, m, mode, ci) + '</div>';
 function boardHtml(m, mode) {
   const fr = [...(m.ghosts || []), ...[...m.frames].reverse()].map(f =>
-    '<div class="frame c' + (f.depth % 4) + (f.ghost ? ' ghost' : '') + (f.fresh ? ' fresh' : '') + '"><header><b>' + esc(f.title) + '()</b><span>' +
+    '<div class="frame c' + (f.depth % 4) + (f.ghost ? ' ghost' : '') + (f.fresh ? ' fresh' : '') + '"><header><b>' + esc(nm(f.title)) + '()</b><span>' +
     (f.ghost ? T('destroyed') : f.active ? T('active') : '') + '</span></header><div class="cells">' +
     (f.cells.length ? f.cells.map(c => cellHtml(f.ghost ? { ...c, dead: true } : c, m, f.ghost ? 'run' : mode, f.depth % 4)).join('') : '<div class="empty">' + T('noCells') + '</div>') + '</div></div>').join('');
   const objs = m.objs.map(o =>
-    '<div class="obj' + (o.fresh ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(o.cls) +
+    '<div class="obj' + (o.fresh ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(nm(o.cls)) +
     (mode === 'edit' ? '</span><button class="del" type="button" data-del="' + esc(o.id) + '" aria-label="' + esc(T('delObj', o.addr)) + '">×</button>' : '</span>') + '</header>' +
     (o.orphan ? '<div class="orph">' + T('orphan') + '</div>' : '') +
     '<div class="fields">' + o.fields.map(fl => cellHtml(fl, m, mode, 'k')).join('') + '</div></div>').join('');
-  const add = mode === 'edit' ? Object.keys(S.ex.classes).map(c => '<button class="add" type="button" data-add="' + esc(c) + '">' + esc(T('newObj', c)) + '</button>').join('') : '';
+  const add = mode === 'edit' ? Object.keys(S.ex.classes).map(c => '<button class="add" type="button" data-add="' + esc(c) + '">' + esc(T('newObj', nm(c))) + '</button>').join('') : '';
   return '<svg aria-hidden="true"></svg><div class="zone sz"><div class="zh"><b>Stack</b><span>' + T('stackSub') + '</span></div>' + (fr || '<div class="empty">' + T('empty') + '</div>') +
     '</div><div class="zone hz' + (m.countBad ? ' bad' : '') + '"><div class="zh"><b>Heap</b><span>' + T('heapSub') + '</span></div>' + (objs || (mode === 'edit' ? '' : '<div class="empty">' + T('noObjs') + '</div>')) + add + '</div>';
 }
@@ -755,9 +773,9 @@ function setRef(key, id) {
 const picker = $('#picker');
 function openPicker(slot) {
   const key = slot.dataset.k, D = S.draw[0], r = slot.getBoundingClientRect();
-  picker.innerHTML = '<small>' + esc(T('pickTitle', key.split('.').pop())) + '</small><button data-pick="null">null</button>' +
-    D.objs.map(o => '<button data-pick="' + esc(o.id) + '">' + esc(T('pickAddr', o.addr, o.cls)) + '</button>').join('') +
-    Object.keys(S.ex.classes).map(c => '<button data-pick="+' + esc(c) + '">' + esc(T('pickNew', c)) + '</button>').join('') +
+  picker.innerHTML = '<small>' + esc(T('pickTitle', nm(key.split('.').pop()))) + '</small><button data-pick="null">null</button>' +
+    D.objs.map(o => '<button data-pick="' + esc(o.id) + '">' + esc(T('pickAddr', o.addr, nm(o.cls))) + '</button>').join('') +
+    Object.keys(S.ex.classes).map(c => '<button data-pick="+' + esc(c) + '">' + esc(T('pickNew', nm(c))) + '</button>').join('') +
     (D.vals[key] !== undefined ? '<button data-pick="clear">' + esc(T('pickClear')) + '</button>' : '');
   picker.dataset.k = key;
   picker.hidden = false;
