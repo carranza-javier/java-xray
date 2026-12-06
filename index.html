@@ -310,6 +310,9 @@ const nm = id => { const m = S.ex && S.ex.names && S.ex.names[lang]; return (m &
    - code: source lines; step.line is 1-based.
    - steps: ordered; ops = call | return | new | declare | set | setField | print.
      "=" is always a copy: values come from `value` (literal) or `from` (another cell's content).
+     set / declare / setField / print accept `reads: ['cell', ...]` for computed values ("y = y + 1": value 6, reads ['y']).
+   - names: { en: { Persona: 'Person', ... } }: identifiers as shown in each language (code, board, labels).
+     Steps, ops and hint targets always use the canonical (Spanish) identifiers.
    - predict.output.hints: per println line, what a wrong guess means and where it diverges.
    - predict.snapshots: moments where the student draws memory (scaffold generated from the simulation).
      hints: { target: 'method.cell' | 'objId.field' | 'heap.count', when, divergeAt, why }.
@@ -317,6 +320,454 @@ const nm = id => { const m = S.ex && S.ex.names && S.ex.names[lang]; return (m &
      Mismatches without a hint fall back to the last step that changed that target.
 */
 const EXERCISES = [{
+  id: 'copy-int-vs-ref',
+  number: 1,
+  title: { es: 'Copiar un int frente a copiar una referencia', en: 'Copying an int vs copying a reference' },
+  summary: { es: 'Copiamos un int y una referencia con el mismo =. ¿Qué cambia cuando modificamos la copia?',
+             en: 'We copy an int and a reference with the same =. What changes when we modify the copy?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        int a = 30;',
+    '        int b = a;',
+    '        b = 31;',
+    '        Persona p1 = new Persona();',
+    '        p1.edad = 30;',
+    '        Persona p2 = p1;',
+    '        p2.edad = 31;',
+    '        System.out.println(a);',
+    '        System.out.println(p1.edad);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 4, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'decl-a', line: 5, ops: [{ op: 'declare', name: 'a', type: 'int', value: 30 }],
+      explain: { es: 'int a = 30 crea la celda a en el frame de main. Es primitiva: contiene el valor 30 directamente.',
+                 en: 'int a = 30 creates the cell a in main’s frame. It is primitive: it contains the value 30 directly.' },
+      rule: { es: 'Una variable primitiva contiene el valor.', en: 'A primitive variable contains the value.' } },
+    { id: 'decl-b', line: 6, ops: [{ op: 'declare', name: 'b', type: 'int', from: 'a' }],
+      explain: { es: 'int b = a: se lee la celda a y su contenido, 30, se copia en la celda nueva b. Desde aquí a y b son independientes: no hay ninguna flecha entre ellas.',
+                 en: 'int b = a: the cell a is read and its content, 30, is copied into the new cell b. From here on a and b are independent: there is no arrow between them.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Nunca crea vínculos.', en: 'The = copies the content of one cell into another. It never creates links.' } },
+    { id: 'b-31', line: 7, ops: [{ op: 'set', name: 'b', value: 31 }],
+      explain: { es: 'b = 31 cambia solo la celda b. La celda a sigue con 30: el = de la línea anterior copió un valor, no creó un vínculo.',
+                 en: 'b = 31 changes only the cell b. The cell a still holds 30: the = on the previous line copied a value, it did not create a link.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =.', en: 'Only what is left of the = changes.' } },
+    { id: 'new-o1', line: 8, ops: [{ op: 'new', id: 'o1', addr: '3172', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @3172. Su campo edad se inicializa solo a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @3172. Its field age is set to 0 automatically.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-p1', line: 8, ops: [{ op: 'declare', name: 'p1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @3172 en la celda nueva p1. La celda p1 contiene una dirección y hace referencia al objeto. El objeto no está dentro de p1: vive en el heap.',
+                 en: 'Then the = copies the address @3172 into the new cell p1. The cell p1 contains an address and refers to the object. The object is not inside p1: it lives on the heap.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'p1-edad', line: 9, ops: [{ op: 'setField', via: 'p1', field: 'edad', value: 30 }],
+      explain: { es: 'p1.edad = 30: se lee la dirección que contiene p1, se sigue la flecha hasta @3172 y se cambia el campo edad del objeto. La celda p1 no cambia.',
+                 en: 'p1.age = 30: the address in p1 is read, the arrow is followed to @3172 and the object’s field age changes. The cell p1 does not change.' } },
+    { id: 'decl-p2', line: 10, ops: [{ op: 'declare', name: 'p2', type: 'Persona', from: 'p1' }],
+      explain: { es: 'Persona p2 = p1: igual que con int b = a, el = copia el contenido de p1 en la celda nueva p2. Ese contenido es la dirección @3172, así que p1 y p2 hacen referencia al mismo objeto. No se crea ningún objeto.',
+                 en: 'Person p2 = p1: just like int b = a, the = copies the content of p1 into the new cell p2. That content is the address @3172, so p1 and p2 refer to the same object. No object is created.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Si es una dirección, copia la dirección, no el objeto.', en: 'The = copies the content of one cell into another. If it is an address, it copies the address, not the object.' } },
+    { id: 'p2-edad', line: 11, ops: [{ op: 'setField', via: 'p2', field: 'edad', value: 31 }],
+      explain: { es: 'p2.edad = 31: desde p2 se sigue la dirección @3172 y se cambia el campo edad del objeto. Es el mismo objeto al que hace referencia p1, así que p1.edad también vale ahora 31.',
+                 en: 'p2.age = 31: from p2, the address @3172 is followed and the object’s field age changes. It is the same object p1 refers to, so p1.age is now 31 too.' },
+      rule: { es: '"p2.edad = x" cambia el objeto en el heap, no la celda p2.', en: '"p2.age = x" changes the object on the heap, not the cell p2.' } },
+    { id: 'print-a', line: 12, ops: [{ op: 'print', text: '30', reads: ['a'] }],
+      explain: { es: 'Se lee la celda a: contiene 30. Se imprime 30.', en: 'The cell a is read: it contains 30. 30 is printed.' } },
+    { id: 'print-edad', line: 13, ops: [{ op: 'print', text: '31', reads: ['p1'] }],
+      explain: { es: 'Se lee p1 (@3172), se sigue la flecha hasta el objeto y se lee su campo edad: 31.', en: 'p1 is read (@3172), the arrow is followed to the object and its field age is read: 31.' } },
+    { id: 'ret-main', line: 14, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ya no queda ninguna celda que contenga @3172: el objeto queda huérfano y el recolector de basura (GC) lo limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell contains @3172 anymore: the object is orphaned and the garbage collector (GC) will clean it up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: '31', divergeAt: 'b-31',
+        why: { es: 'Esperabas que b = 31 cambiara también a, como si int b = a hubiera creado una flecha entre las dos. Pero el = copió el valor 30 en b, y b = 31 cambia solo b.',
+               en: 'You expected b = 31 to change a too, as if int b = a had created an arrow between them. But the = copied the value 30 into b, and b = 31 changes only b.' } },
+      { line: 1, when: '30', divergeAt: 'p2-edad',
+        why: { es: 'p1 y p2 contienen la misma dirección (@3172): las dos hacen referencia al mismo objeto. p2.edad = 31 cambia ese objeto, y p1.edad lo ve cambiado.',
+               en: 'p1 and p2 contain the same address (@3172): both refer to the same object. p2.age = 31 changes that object, and p1.age sees the change.' } }
+    ] },
+    snapshots: [{
+      at: 'p2-edad',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 11 (p2.edad = 31)', en: 'Draw memory right after line 11 (p2.age = 31)' },
+      hints: [
+        { target: 'main.a', when: '31', divergeAt: 'b-31',
+          why: { es: 'int b = a no crea ninguna flecha entre b y a: copia el valor 30 en b. Por eso b = 31 cambia solo b, y a sigue con 30.',
+                 en: 'int b = a creates no arrow between b and a: it copies the value 30 into b. That is why b = 31 changes only b, and a still holds 30.' } },
+        { target: 'main.b', when: '30', divergeAt: 'b-31',
+          why: { es: 'b = 31 guarda 31 en la celda b. b no está atada a a: después de int b = a, cada celda va por su cuenta.',
+                 en: 'b = 31 stores 31 in the cell b. b is not tied to a: after int b = a, each cell goes its own way.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'decl-p2',
+          why: { es: 'Persona p2 = p1 copia la dirección que contiene p1, no el objeto: el objeto no está dentro de p1, vive en el heap. Solo hay un new, así que solo hay un objeto.',
+                 en: 'Person p2 = p1 copies the address p1 contains, not the object: the object is not inside p1, it lives on the heap. There is only one new, so there is only one object.' } },
+        { target: 'main.p2', when: 'wrong', divergeAt: 'decl-p2',
+          why: { es: 'p2 recibe una copia de lo que contiene p1: la dirección @3172. Las dos celdas hacen referencia al mismo objeto.',
+                 en: 'p2 gets a copy of what p1 contains: the address @3172. Both cells refer to the same object.' } },
+        { target: 'o1.edad', when: '30', divergeAt: 'p2-edad',
+          why: { es: 'p2 contiene la misma dirección que p1, así que las dos hacen referencia al mismo objeto. p2.edad = 31 cambia ese objeto: ahora tiene edad 31.',
+                 en: 'p2 contains the same address as p1, so both refer to the same object. p2.age = 31 changes that object: its age is now 31.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'reassign-ref',
+  number: 2,
+  title: { es: 'Reasignar una referencia no toca el objeto anterior', en: 'Reassigning a reference leaves the old object alone' },
+  summary: { es: 'p2 empieza haciendo referencia al mismo objeto que p1 y después recibe un objeto nuevo. ¿Qué le pasa al primero?',
+             en: 'p2 starts out referring to the same object as p1 and then gets a new object. What happens to the first one?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        Persona p1 = new Persona();',
+    '        p1.edad = 30;',
+    '        Persona p2 = p1;',
+    '        p2 = new Persona();',
+    '        p2.edad = 50;',
+    '        System.out.println(p1.edad);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 4, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'new-o1', line: 5, ops: [{ op: 'new', id: 'o1', addr: '5308', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @5308. Su campo edad se inicializa solo a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @5308. Its field age is set to 0 automatically.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-p1', line: 5, ops: [{ op: 'declare', name: 'p1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @5308 en la celda nueva p1. p1 contiene una dirección y hace referencia al objeto, que vive en el heap.',
+                 en: 'Then the = copies the address @5308 into the new cell p1. p1 contains an address and refers to the object, which lives on the heap.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'p1-edad', line: 6, ops: [{ op: 'setField', via: 'p1', field: 'edad', value: 30 }],
+      explain: { es: 'p1.edad = 30: desde p1 se sigue la dirección @5308 y se cambia el campo edad del objeto.',
+                 en: 'p1.age = 30: from p1, the address @5308 is followed and the object’s field age changes.' } },
+    { id: 'decl-p2', line: 7, ops: [{ op: 'declare', name: 'p2', type: 'Persona', from: 'p1' }],
+      explain: { es: 'Persona p2 = p1 copia en la celda nueva p2 lo que contiene p1: la dirección @5308. Ahora p1 y p2 hacen referencia al mismo objeto.',
+                 en: 'Person p2 = p1 copies what p1 contains into the new cell p2: the address @5308. Now p1 and p2 refer to the same object.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Nunca crea vínculos.', en: 'The = copies the content of one cell into another. It never creates links.' } },
+    { id: 'new-o2', line: 8, ops: [{ op: 'new', id: 'o2', addr: '2741', cls: 'Persona' }],
+      explain: { es: 'Se evalúa new Persona(): se crea un segundo objeto, en @2741, con edad a 0. El primer objeto no se toca: new siempre crea un objeto nuevo, nunca sustituye a otro.',
+                 en: 'new Person() is evaluated: a second object is created at @2741, with age set to 0. The first object is untouched: new always creates a new object, it never replaces another one.' } },
+    { id: 'p2-new', line: 8, ops: [{ op: 'set', name: 'p2', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @2741 en la celda p2. Solo cambia p2: p1 sigue conteniendo @5308, y el primer objeto sigue con edad 30.',
+                 en: 'The = copies the address @2741 into the cell p2. Only p2 changes: p1 still contains @5308, and the first object still has age 30.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "p2 = x" cambia la celda p2.', en: 'Only what is left of the = changes. "p2 = x" changes the cell p2.' } },
+    { id: 'p2-edad', line: 9, ops: [{ op: 'setField', via: 'p2', field: 'edad', value: 50 }],
+      explain: { es: 'p2.edad = 50: desde p2 se sigue la dirección @2741 y se cambia el campo edad del objeto nuevo. El objeto @5308 no se entera.',
+                 en: 'p2.age = 50: from p2, the address @2741 is followed and the new object’s field age changes. The object @5308 is not affected.' } },
+    { id: 'print-edad', line: 10, ops: [{ op: 'print', text: '30', reads: ['p1'] }],
+      explain: { es: 'Se lee p1 (@5308), se sigue la flecha hasta el primer objeto y se lee su campo edad: 30.', en: 'p1 is read (@5308), the arrow is followed to the first object and its field age is read: 30.' } },
+    { id: 'ret-main', line: 11, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda contiene ya @5308 ni @2741: los dos objetos quedan huérfanos y el GC los limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell contains @5308 or @2741 anymore: both objects are orphaned and the GC will clean them up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: '50', divergeAt: 'p2-new',
+        why: { es: 'p2 = new Persona() cambia solo la celda p2. p1 sigue haciendo referencia al primer objeto, cuya edad es 30.',
+               en: 'p2 = new Person() changes only the cell p2. p1 still refers to the first object, whose age is 30.' } }
+    ] },
+    snapshots: [{
+      at: 'p2-edad',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 9 (p2.edad = 50)', en: 'Draw memory right after line 9 (p2.age = 50)' },
+      hints: [
+        { target: 'main.p2', when: 'wrong', divergeAt: 'p2-new',
+          why: { es: 'El = de p2 = new Persona() copia en p2 la dirección del objeto nuevo (@2741). Desde ese momento p2 hace referencia al objeto nuevo.',
+                 en: 'The = in p2 = new Person() copies the address of the new object (@2741) into p2. From then on p2 refers to the new object.' } },
+        { target: 'main.p1', when: 'wrong', divergeAt: 'p2-new',
+          why: { es: 'p2 = new Persona() cambia solo la celda p2. p1 no está atada a p2: sigue conteniendo @5308.',
+                 en: 'p2 = new Person() changes only the cell p2. p1 is not tied to p2: it still contains @5308.' } },
+        { target: 'o1.edad', when: '50', divergeAt: 'p2-new',
+          why: { es: 'Tras p2 = new Persona(), p2 hace referencia al objeto nuevo. p2.edad = 50 cambia ese objeto, no el de @5308, que sigue con edad 30.',
+                 en: 'After p2 = new Person(), p2 refers to the new object. p2.age = 50 changes that object, not the one at @5308, which still has age 30.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'new siempre crea un objeto nuevo; no sustituye ni borra el anterior. Tras la línea 8 hay dos objetos en el heap.',
+                 en: 'new always creates a new object; it neither replaces nor deletes the previous one. After line 8 there are two objects on the heap.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'both-cases',
+  number: 3,
+  title: { es: 'Los dos casos en el mismo programa', en: 'Both cases in one program' },
+  summary: { es: 'Un int y una referencia, copiados e incrementados en paralelo. Después la referencia copiada recibe un objeto nuevo.',
+             en: 'An int and a reference, copied and incremented side by side. Then the copied reference gets a new object.' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        int x = 5;',
+    '        int y = x;',
+    '        y = y + 1;',
+    '        Persona q1 = new Persona();',
+    '        q1.edad = 5;',
+    '        Persona q2 = q1;',
+    '        q2.edad = q2.edad + 1;',
+    '        q2 = new Persona();',
+    '        q2.edad = 99;',
+    '        System.out.println(x);',
+    '        System.out.println(q1.edad);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 4, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'decl-x', line: 5, ops: [{ op: 'declare', name: 'x', type: 'int', value: 5 }],
+      explain: { es: 'int x = 5 crea la celda x en el frame de main, con el valor 5 dentro.', en: 'int x = 5 creates the cell x in main’s frame, with the value 5 in it.' },
+      rule: { es: 'Una variable primitiva contiene el valor.', en: 'A primitive variable contains the value.' } },
+    { id: 'decl-y', line: 6, ops: [{ op: 'declare', name: 'y', type: 'int', from: 'x' }],
+      explain: { es: 'int y = x copia el contenido de x, 5, en la celda nueva y. Son dos celdas independientes.',
+                 en: 'int y = x copies the content of x, 5, into the new cell y. They are two independent cells.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Nunca crea vínculos.', en: 'The = copies the content of one cell into another. It never creates links.' } },
+    { id: 'y-inc', line: 7, ops: [{ op: 'set', name: 'y', value: 6, reads: ['y'] }],
+      explain: { es: 'y = y + 1: se lee la celda y (5), se calcula 5 + 1 y el resultado, 6, se guarda en y. x sigue con 5: y es una copia, no un vínculo.',
+                 en: 'y = y + 1: the cell y is read (5), 5 + 1 is computed and the result, 6, is stored in y. x still holds 5: y is a copy, not a link.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =.', en: 'Only what is left of the = changes.' } },
+    { id: 'new-o1', line: 8, ops: [{ op: 'new', id: 'o1', addr: '6093', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @6093, con edad a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @6093, with age set to 0.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-q1', line: 8, ops: [{ op: 'declare', name: 'q1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @6093 en la celda nueva q1, que ahora hace referencia al objeto.',
+                 en: 'Then the = copies the address @6093 into the new cell q1, which now refers to the object.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'q1-edad', line: 9, ops: [{ op: 'setField', via: 'q1', field: 'edad', value: 5 }],
+      explain: { es: 'q1.edad = 5: desde q1 se sigue la dirección @6093 y se cambia el campo edad del objeto a 5.',
+                 en: 'q1.age = 5: from q1, the address @6093 is followed and the object’s field age becomes 5.' } },
+    { id: 'decl-q2', line: 10, ops: [{ op: 'declare', name: 'q2', type: 'Persona', from: 'q1' }],
+      explain: { es: 'Persona q2 = q1 copia en la celda nueva q2 lo que contiene q1: la dirección @6093. Como con int y = x, se copia el contenido de la celda; aquí ese contenido es una dirección.',
+                 en: 'Person q2 = q1 copies what q1 contains into the new cell q2: the address @6093. As with int y = x, the cell’s content is copied; here that content is an address.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Si es una dirección, copia la dirección, no el objeto.', en: 'The = copies the content of one cell into another. If it is an address, it copies the address, not the object.' } },
+    { id: 'q2-inc', line: 11, ops: [{ op: 'setField', via: 'q2', field: 'edad', value: 6 }],
+      explain: { es: 'q2.edad = q2.edad + 1: desde q2 se sigue la dirección @6093, se lee edad (5) y se guarda 6 en ese mismo campo. q1 contiene la misma dirección, así que q1.edad también vale ahora 6.',
+                 en: 'q2.age = q2.age + 1: from q2, the address @6093 is followed, age is read (5) and 6 is stored in that same field. q1 contains the same address, so q1.age is now 6 too.' },
+      rule: { es: '"q2.edad = x" cambia el objeto en el heap, no la celda q2.', en: '"q2.age = x" changes the object on the heap, not the cell q2.' } },
+    { id: 'new-o2', line: 12, ops: [{ op: 'new', id: 'o2', addr: '1458', cls: 'Persona' }],
+      explain: { es: 'Se evalúa new Persona(): se crea un segundo objeto, en @1458, con edad a 0. El objeto @6093 sigue donde estaba.',
+                 en: 'new Person() is evaluated: a second object is created at @1458, with age set to 0. The object @6093 stays where it was.' } },
+    { id: 'q2-new', line: 12, ops: [{ op: 'set', name: 'q2', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @1458 en la celda q2. Solo cambia q2: q1 sigue conteniendo @6093, y ese objeto sigue con edad 6.',
+                 en: 'The = copies the address @1458 into the cell q2. Only q2 changes: q1 still contains @6093, and that object still has age 6.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "q2 = x" cambia la celda q2.', en: 'Only what is left of the = changes. "q2 = x" changes the cell q2.' } },
+    { id: 'q2-edad', line: 13, ops: [{ op: 'setField', via: 'q2', field: 'edad', value: 99 }],
+      explain: { es: 'q2.edad = 99 cambia el objeto nuevo, el de @1458. El objeto @6093 no se toca.',
+                 en: 'q2.age = 99 changes the new object, the one at @1458. The object @6093 is untouched.' } },
+    { id: 'print-x', line: 14, ops: [{ op: 'print', text: '5', reads: ['x'] }],
+      explain: { es: 'Se lee la celda x: contiene 5. Se imprime 5.', en: 'The cell x is read: it contains 5. 5 is printed.' } },
+    { id: 'print-edad', line: 15, ops: [{ op: 'print', text: '6', reads: ['q1'] }],
+      explain: { es: 'Se lee q1 (@6093), se sigue la flecha y se lee edad: 6.', en: 'q1 is read (@6093), the arrow is followed and age is read: 6.' } },
+    { id: 'ret-main', line: 16, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda llega ya a los dos objetos: quedan huérfanos y el GC los limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell reaches the two objects anymore: they are orphaned and the GC will clean them up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: '6', divergeAt: 'y-inc',
+        why: { es: 'y = y + 1 cambia solo la celda y. x sigue con 5: int y = x copió el valor, no creó un vínculo.',
+               en: 'y = y + 1 changes only the cell y. x still holds 5: int y = x copied the value, it did not create a link.' } },
+      { line: 1, when: '5', divergeAt: 'q2-inc',
+        why: { es: 'q2 y q1 contienen la misma dirección (@6093). q2.edad = q2.edad + 1 cambia ese objeto, y q1.edad lo ve cambiado.',
+               en: 'q2 and q1 contain the same address (@6093). q2.age = q2.age + 1 changes that object, and q1.age sees the change.' } },
+      { line: 1, when: '99', divergeAt: 'q2-new',
+        why: { es: 'q2 = new Persona() cambia solo la celda q2: desde ahí q2 hace referencia al objeto nuevo. q2.edad = 99 cambia ese objeto, no el de q1.',
+               en: 'q2 = new Person() changes only the cell q2: from then on q2 refers to the new object. q2.age = 99 changes that object, not q1’s.' } }
+    ] },
+    snapshots: [{
+      at: 'q2-edad',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 13 (q2.edad = 99)', en: 'Draw memory right after line 13 (q2.age = 99)' },
+      hints: [
+        { target: 'main.x', when: '6', divergeAt: 'y-inc',
+          why: { es: 'y = y + 1 cambia la celda y, que recibió una copia de 5. x sigue con 5: el = nunca crea vínculos.',
+                 en: 'y = y + 1 changes the cell y, which got a copy of 5. x still holds 5: the = never creates links.' } },
+        { target: 'o1.edad', when: '5', divergeAt: 'q2-inc',
+          why: { es: 'q2 y q1 contenían la misma dirección y hacían referencia al mismo objeto. q2.edad = q2.edad + 1 lo cambió: ahora tiene edad 6.',
+                 en: 'q2 and q1 contained the same address and referred to the same object. q2.age = q2.age + 1 changed it: its age is now 6.' } },
+        { target: 'o1.edad', when: '99', divergeAt: 'q2-new',
+          why: { es: 'Tras q2 = new Persona(), q2 hace referencia al objeto nuevo. q2.edad = 99 cambia ese objeto; el de @6093 sigue con edad 6.',
+                 en: 'After q2 = new Person(), q2 refers to the new object. q2.age = 99 changes that object; the one at @6093 still has age 6.' } },
+        { target: 'main.q1', when: 'wrong', divergeAt: 'q2-new',
+          why: { es: 'q2 = new Persona() cambia solo la celda q2. q1 no está atada a q2: sigue conteniendo @6093.',
+                 en: 'q2 = new Person() changes only the cell q2. q1 is not tied to q2: it still contains @6093.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'new siempre crea un objeto nuevo; no sustituye al anterior. Tras la línea 12 hay dos objetos en el heap.',
+                 en: 'new always creates a new object; it does not replace the previous one. After line 12 there are two objects on the heap.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'three-methods',
+  number: 4,
+  title: { es: 'Tres métodos, tres efectos', en: 'Three methods, three effects' },
+  summary: { es: 'Un método recibe un int, otro cambia el objeto que recibe y otro intenta sustituirlo. ¿Qué ve main después de cada uno?',
+             en: 'One method gets an int, another changes the object it gets and a third tries to replace it. What does main see after each one?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age', cumpleInt: 'birthdayInt', cumplePersona: 'birthdayPerson', reemplazar: 'replace', per: 'person' } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    static void cumpleInt(int edad) {',
+    '        edad = edad + 1;',
+    '    }',
+    '',
+    '    static void cumplePersona(Persona p) {',
+    '        p.edad = p.edad + 1;',
+    '    }',
+    '',
+    '    static void reemplazar(Persona p) {',
+    '        p = new Persona();',
+    '        p.edad = 99;',
+    '    }',
+    '',
+    '    public static void main(String[] args) {',
+    '        int e = 30;',
+    '        cumpleInt(e);',
+    '        System.out.println(e);',
+    '        Persona per = new Persona();',
+    '        per.edad = 30;',
+    '        cumplePersona(per);',
+    '        System.out.println(per.edad);',
+    '        reemplazar(per);',
+    '        System.out.println(per.edad);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 17, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'decl-e', line: 18, ops: [{ op: 'declare', name: 'e', type: 'int', value: 30 }],
+      explain: { es: 'int e = 30 crea la celda e en el frame de main, con el valor 30.', en: 'int e = 30 creates the cell e in main’s frame, with the value 30.' },
+      rule: { es: 'Una variable primitiva contiene el valor.', en: 'A primitive variable contains the value.' } },
+    { id: 'call-int', line: 19, ops: [{ op: 'call', method: 'cumpleInt', params: [{ name: 'edad', type: 'int', from: 'e' }] }],
+      explain: { es: 'Llamada cumpleInt(e). Se apila un frame nuevo con una celda nueva, edad, que recibe una copia de lo que contiene e: 30.',
+                 en: 'Call birthdayInt(e). A new frame is pushed with a new cell, age, which gets a copy of what e contains: 30.' },
+      rule: { es: 'Java pasa siempre por valor: los parámetros son celdas nuevas que reciben copias.', en: 'Java always passes by value: parameters are new cells that receive copies.' } },
+    { id: 'int-inc', line: 5, ops: [{ op: 'set', name: 'edad', value: 31, reads: ['edad'] }],
+      explain: { es: 'edad = edad + 1: se lee la celda edad (30), se suma 1 y se guarda 31 en la misma celda. Es la celda del frame de cumpleInt: e, en main, sigue con 30.',
+                 en: 'age = age + 1: the cell age is read (30), 1 is added and 31 is stored in the same cell. It is the cell in birthdayInt’s frame: e, in main, still holds 30.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =.', en: 'Only what is left of the = changes.' } },
+    { id: 'ret-int', line: 6, ops: [{ op: 'return' }],
+      explain: { es: 'cumpleInt termina y su frame se destruye, con su celda edad y el 31 que contenía. e sigue con 30.',
+                 en: 'birthdayInt ends and its frame is destroyed, together with its cell age and the 31 it held. e still holds 30.' },
+      rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
+    { id: 'print-e', line: 20, ops: [{ op: 'print', text: '30', reads: ['e'] }],
+      explain: { es: 'Se lee la celda e: contiene 30. Se imprime 30.', en: 'The cell e is read: it contains 30. 30 is printed.' } },
+    { id: 'new-o1', line: 21, ops: [{ op: 'new', id: 'o1', addr: '7316', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @7316, con edad a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @7316, with age set to 0.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-per', line: 21, ops: [{ op: 'declare', name: 'per', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @7316 en la celda nueva per, que ahora hace referencia al objeto.',
+                 en: 'Then the = copies the address @7316 into the new cell person, which now refers to the object.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'per-edad', line: 22, ops: [{ op: 'setField', via: 'per', field: 'edad', value: 30 }],
+      explain: { es: 'per.edad = 30: desde per se sigue la dirección @7316 y se cambia el campo edad del objeto.',
+                 en: 'person.age = 30: from person, the address @7316 is followed and the object’s field age changes.' } },
+    { id: 'call-per', line: 23, ops: [{ op: 'call', method: 'cumplePersona', params: [{ name: 'p', type: 'Persona', from: 'per' }] }],
+      explain: { es: 'Llamada cumplePersona(per). El frame nuevo tiene una celda p que recibe una copia de lo que contiene per: la dirección @7316. No se copia el objeto: p y per hacen referencia al mismo.',
+                 en: 'Call birthdayPerson(person). The new frame has a cell p that gets a copy of what person contains: the address @7316. The object is not copied: p and person refer to the same one.' },
+      rule: { es: 'Java pasa siempre por valor: los parámetros son celdas nuevas que reciben copias.', en: 'Java always passes by value: parameters are new cells that receive copies.' } },
+    { id: 'per-inc', line: 9, ops: [{ op: 'setField', via: 'p', field: 'edad', value: 31 }],
+      explain: { es: 'p.edad = p.edad + 1: desde p se sigue la dirección @7316, se lee edad (30) y se guarda 31. Es el mismo objeto al que hace referencia per.',
+                 en: 'p.age = p.age + 1: from p, the address @7316 is followed, age is read (30) and 31 is stored. It is the same object person refers to.' },
+      rule: { es: '"p.edad = x" cambia el objeto en el heap, no la celda p.', en: '"p.age = x" changes the object on the heap, not the cell p.' } },
+    { id: 'ret-per', line: 10, ops: [{ op: 'return' }],
+      explain: { es: 'cumplePersona termina y su frame se destruye. La celda p desaparece, pero el cambio se hizo en el objeto del heap, que sigue ahí con edad 31.',
+                 en: 'birthdayPerson ends and its frame is destroyed. The cell p disappears, but the change was made to the object on the heap, which is still there with age 31.' },
+      rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
+    { id: 'print-per1', line: 24, ops: [{ op: 'print', text: '31', reads: ['per'] }],
+      explain: { es: 'Se lee per (@7316), se sigue la flecha y se lee edad: 31.', en: 'person is read (@7316), the arrow is followed and age is read: 31.' } },
+    { id: 'call-rep', line: 25, ops: [{ op: 'call', method: 'reemplazar', params: [{ name: 'p', type: 'Persona', from: 'per' }] }],
+      explain: { es: 'Llamada reemplazar(per). Otra vez, la celda nueva p recibe una copia de la dirección que contiene per: @7316.',
+                 en: 'Call replace(person). Once again, the new cell p gets a copy of the address person contains: @7316.' },
+      rule: { es: 'Java pasa siempre por valor: los parámetros son celdas nuevas que reciben copias.', en: 'Java always passes by value: parameters are new cells that receive copies.' } },
+    { id: 'new-o2', line: 13, ops: [{ op: 'new', id: 'o2', addr: '2489', cls: 'Persona' }],
+      explain: { es: 'Se evalúa new Persona(): se crea un segundo objeto, en @2489, con edad a 0. El objeto @7316 no se toca.',
+                 en: 'new Person() is evaluated: a second object is created at @2489, with age set to 0. The object @7316 is untouched.' } },
+    { id: 'p-new', line: 13, ops: [{ op: 'set', name: 'p', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @2489 en la celda p del frame de reemplazar. Solo cambia esa celda: per, en main, sigue conteniendo @7316.',
+                 en: 'The = copies the address @2489 into the cell p in replace’s frame. Only that cell changes: person, in main, still contains @7316.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "p = x" cambia la celda p.', en: 'Only what is left of the = changes. "p = x" changes the cell p.' } },
+    { id: 'p-99', line: 14, ops: [{ op: 'setField', via: 'p', field: 'edad', value: 99 }],
+      explain: { es: 'p.edad = 99: desde p se sigue la dirección @2489 y se cambia el objeto nuevo. El objeto de per sigue con edad 31.',
+                 en: 'p.age = 99: from p, the address @2489 is followed and the new object changes. person’s object still has age 31.' } },
+    { id: 'ret-rep', line: 15, ops: [{ op: 'return' }],
+      explain: { es: 'reemplazar termina y su frame se destruye. Ninguna celda contiene ya @2489: ese objeto queda huérfano. per sigue haciendo referencia a @7316.',
+                 en: 'replace ends and its frame is destroyed. No cell contains @2489 anymore: that object is orphaned. person still refers to @7316.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } },
+    { id: 'print-per2', line: 26, ops: [{ op: 'print', text: '31', reads: ['per'] }],
+      explain: { es: 'Se lee per: sigue conteniendo @7316. Se sigue la flecha y se lee edad: 31.', en: 'person is read: it still contains @7316. The arrow is followed and age is read: 31.' } },
+    { id: 'ret-main', line: 27, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda contiene ya @7316: ese objeto también queda huérfano y el GC lo limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell contains @7316 anymore: that object is orphaned too and the GC will clean it up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: '31', divergeAt: 'int-inc',
+        why: { es: 'edad es una celda nueva del frame de cumpleInt que recibió una copia de 30. edad = edad + 1 cambia esa copia, no la celda e de main.',
+               en: 'age is a new cell in birthdayInt’s frame that got a copy of 30. age = age + 1 changes that copy, not the cell e in main.' } },
+      { line: 1, when: '30', divergeAt: 'per-inc',
+        why: { es: 'p recibió una copia de la dirección de per, así que p y per hacían referencia al mismo objeto. p.edad = p.edad + 1 cambió ese objeto, y per lo ve cambiado.',
+               en: 'p got a copy of person’s address, so p and person referred to the same object. p.age = p.age + 1 changed that object, and person sees the change.' } },
+      { line: 2, when: '99', divergeAt: 'p-new',
+        why: { es: 'p = new Persona() cambia solo la celda p del frame de reemplazar. per sigue conteniendo @7316, así que p.edad = 99 no toca su objeto.',
+               en: 'p = new Person() changes only the cell p in replace’s frame. person still contains @7316, so p.age = 99 does not touch its object.' } }
+    ] },
+    snapshots: [{
+      at: 'p-99',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 14 (p.edad = 99), antes de que termine reemplazar',
+                en: 'Draw memory right after line 14 (p.age = 99), before replace ends' },
+      hints: [
+        { target: 'main.e', when: '31', divergeAt: 'int-inc',
+          why: { es: 'edad es una celda nueva del frame de cumpleInt que recibió una copia de 30. edad = edad + 1 cambia esa copia, no la celda e de main.',
+                 en: 'age is a new cell in birthdayInt’s frame that got a copy of 30. age = age + 1 changes that copy, not the cell e in main.' } },
+        { target: 'o1.edad', when: '30', divergeAt: 'per-inc',
+          why: { es: 'p recibió una copia de la dirección de per, así que hacían referencia al mismo objeto. p.edad = p.edad + 1 lo cambió: ahora tiene edad 31.',
+                 en: 'p got a copy of person’s address, so both referred to the same object. p.age = p.age + 1 changed it: its age is now 31.' } },
+        { target: 'main.per', when: 'wrong', divergeAt: 'p-new',
+          why: { es: 'p = new Persona() cambia solo la celda p del frame de reemplazar. per, en main, sigue conteniendo @7316.',
+                 en: 'p = new Person() changes only the cell p in replace’s frame. person, in main, still contains @7316.' } },
+        { target: 'reemplazar.p', when: 'wrong', divergeAt: 'p-new',
+          why: { es: 'El = de p = new Persona() copia en p la dirección del objeto nuevo (@2489). Desde ahí p hace referencia a ese objeto.',
+                 en: 'The = in p = new Person() copies the address of the new object (@2489) into p. From then on p refers to that object.' } },
+        { target: 'o1.edad', when: '99', divergeAt: 'p-new',
+          why: { es: 'Tras p = new Persona(), p hace referencia al objeto nuevo. p.edad = 99 cambia ese objeto; el de per sigue con edad 31.',
+                 en: 'After p = new Person(), p refers to the new object. p.age = 99 changes that object; person’s one still has age 31.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'new siempre crea un objeto nuevo: no sustituye al que había. En este momento hay dos objetos en el heap.',
+                 en: 'new always creates a new object: it does not replace the existing one. Right now there are two objects on the heap.' } }
+      ]
+    }]
+  }
+}, {
   id: 'method-changes-params',
   number: 5,
   title: { es: 'Un método que cambia sus parámetros', en: 'A method that changes its parameters' },
@@ -446,6 +897,113 @@ const EXERCISES = [{
       ]
     }]
   }
+}, {
+  id: 'what-eq-compares',
+  number: 6,
+  title: { es: 'Qué compara ==', en: 'What == compares' },
+  summary: { es: 'Dos int con el mismo valor, dos objetos con el mismo contenido y dos referencias al mismo objeto. ¿Cuándo da true el ==?',
+             en: 'Two ints with the same value, two objects with the same content and two references to the same object. When is == true?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        int a = 30;',
+    '        int b = 30;',
+    '        System.out.println(a == b);',
+    '        Persona p1 = new Persona();',
+    '        p1.edad = 30;',
+    '        Persona p2 = new Persona();',
+    '        p2.edad = 30;',
+    '        Persona p3 = p1;',
+    '        System.out.println(p1 == p2);',
+    '        System.out.println(p1 == p3);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 4, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'decl-a', line: 5, ops: [{ op: 'declare', name: 'a', type: 'int', value: 30 }],
+      explain: { es: 'int a = 30 crea la celda a con el valor 30.', en: 'int a = 30 creates the cell a with the value 30.' },
+      rule: { es: 'Una variable primitiva contiene el valor.', en: 'A primitive variable contains the value.' } },
+    { id: 'decl-b', line: 6, ops: [{ op: 'declare', name: 'b', type: 'int', value: 30 }],
+      explain: { es: 'int b = 30 crea otra celda, b, también con el valor 30.', en: 'int b = 30 creates another cell, b, also with the value 30.' } },
+    { id: 'print-ab', line: 7, ops: [{ op: 'print', text: 'true', reads: ['a', 'b'] }],
+      explain: { es: 'a == b compara el contenido de las celdas a y b: 30 y 30. Son iguales, así que se imprime true.',
+                 en: 'a == b compares the content of the cells a and b: 30 and 30. They are equal, so true is printed.' },
+      rule: { es: '== compara el contenido de dos celdas (valores o direcciones).', en: '== compares the content of two cells (values or addresses).' } },
+    { id: 'new-o1', line: 8, ops: [{ op: 'new', id: 'o1', addr: '3950', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @3950, con edad a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @3950, with age set to 0.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-p1', line: 8, ops: [{ op: 'declare', name: 'p1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @3950 en la celda nueva p1, que ahora hace referencia al objeto.',
+                 en: 'Then the = copies the address @3950 into the new cell p1, which now refers to the object.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'p1-edad', line: 9, ops: [{ op: 'setField', via: 'p1', field: 'edad', value: 30 }],
+      explain: { es: 'p1.edad = 30: desde p1 se sigue la dirección @3950 y se cambia el campo edad del objeto.',
+                 en: 'p1.age = 30: from p1, the address @3950 is followed and the object’s field age changes.' } },
+    { id: 'new-o2', line: 10, ops: [{ op: 'new', id: 'o2', addr: '8127', cls: 'Persona' }],
+      explain: { es: 'Se evalúa otro new Persona(): se crea un segundo objeto, en @8127. Cada new crea un objeto distinto.',
+                 en: 'Another new Person() is evaluated: a second object is created at @8127. Each new creates a different object.' } },
+    { id: 'decl-p2', line: 10, ops: [{ op: 'declare', name: 'p2', type: 'Persona', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @8127 en la celda nueva p2. p1 y p2 hacen referencia a objetos distintos.',
+                 en: 'The = copies the address @8127 into the new cell p2. p1 and p2 refer to different objects.' } },
+    { id: 'p2-edad', line: 11, ops: [{ op: 'setField', via: 'p2', field: 'edad', value: 30 }],
+      explain: { es: 'Ahora los dos objetos tienen edad 30. Tienen el mismo contenido, pero son dos objetos distintos, en direcciones distintas.',
+                 en: 'Now both objects have age 30. They have the same content, but they are two different objects, at different addresses.' } },
+    { id: 'decl-p3', line: 12, ops: [{ op: 'declare', name: 'p3', type: 'Persona', from: 'p1' }],
+      explain: { es: 'Persona p3 = p1 copia en la celda nueva p3 la dirección que contiene p1, @3950. No se crea ningún objeto: p1 y p3 hacen referencia al mismo.',
+                 en: 'Person p3 = p1 copies the address p1 contains, @3950, into the new cell p3. No object is created: p1 and p3 refer to the same one.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Si es una dirección, copia la dirección, no el objeto.', en: 'The = copies the content of one cell into another. If it is an address, it copies the address, not the object.' } },
+    { id: 'print-p12', line: 13, ops: [{ op: 'print', text: 'false', reads: ['p1', 'p2'] }],
+      explain: { es: 'p1 == p2 compara el contenido de las celdas p1 y p2: @3950 y @8127. Son direcciones distintas, así que se imprime false, aunque los dos objetos tengan edad 30.',
+                 en: 'p1 == p2 compares the content of the cells p1 and p2: @3950 and @8127. They are different addresses, so false is printed, even though both objects have age 30.' },
+      rule: { es: '== compara el contenido de dos celdas (valores o direcciones), no el de los objetos.', en: '== compares the content of two cells (values or addresses), not the content of the objects.' } },
+    { id: 'print-p13', line: 14, ops: [{ op: 'print', text: 'true', reads: ['p1', 'p3'] }],
+      explain: { es: 'p1 == p3 compara @3950 con @3950: la misma dirección. Se imprime true.',
+                 en: 'p1 == p3 compares @3950 with @3950: the same address. true is printed.' } },
+    { id: 'ret-main', line: 15, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda llega ya a los dos objetos: quedan huérfanos y el GC los limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell reaches the two objects anymore: they are orphaned and the GC will clean them up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'false', divergeAt: 'print-ab',
+        why: { es: '== compara el contenido de las celdas a y b. Las dos contienen 30, así que a == b es true.',
+               en: '== compares the content of the cells a and b. Both contain 30, so a == b is true.' } },
+      { line: 1, when: 'true', divergeAt: 'print-p12',
+        why: { es: '== compara el contenido de las celdas p1 y p2, que son direcciones: @3950 y @8127. Son distintas, así que da false. == no mira dentro de los objetos.',
+               en: '== compares the content of the cells p1 and p2, which are addresses: @3950 and @8127. They differ, so it is false. == does not look inside the objects.' } },
+      { line: 2, when: 'false', divergeAt: 'print-p13',
+        why: { es: 'p3 recibió una copia de la dirección de p1. Las dos celdas contienen @3950, así que p1 == p3 es true.',
+               en: 'p3 got a copy of p1’s address. Both cells contain @3950, so p1 == p3 is true.' } }
+    ] },
+    snapshots: [{
+      at: 'decl-p3',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 12 (Persona p3 = p1)', en: 'Draw memory right after line 12 (Person p3 = p1)' },
+      hints: [
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'Hay dos new, así que hay dos objetos, aunque tengan el mismo contenido. Java no reutiliza un objeto porque se parezca a otro.',
+                 en: 'There are two new expressions, so there are two objects, even if they have the same content. Java does not reuse an object because it looks like another one.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'decl-p3',
+          why: { es: 'Persona p3 = p1 copia la dirección de p1, no el objeto. No hay new en esa línea: no se crea ningún objeto.',
+                 en: 'Person p3 = p1 copies p1’s address, not the object. There is no new on that line: no object is created.' } },
+        { target: 'main.p3', when: 'wrong', divergeAt: 'decl-p3',
+          why: { es: 'p3 recibe una copia de lo que contiene p1: @3950. p3 hace referencia al mismo objeto que p1.',
+                 en: 'p3 gets a copy of what p1 contains: @3950. p3 refers to the same object as p1.' } },
+        { target: 'main.p2', when: 'wrong', divergeAt: 'decl-p2',
+          why: { es: 'El = de Persona p2 = new Persona() copia en p2 la dirección del segundo objeto, @8127.',
+                 en: 'The = in Person p2 = new Person() copies the address of the second object, @8127, into p2.' } }
+      ]
+    }]
+  }
 }];
 
 /* ==================== ENGINE ==================== */
@@ -465,6 +1023,8 @@ function readValue(f, op, reads) {
   if ('from' in op) { const c = cellIn(f, op.from); reads.add(keyOf(f, c)); return c.value; }
   return op.value;
 }
+/* computed ops ("y = y + 1": value 6, reads ['y']) and print mark the cells they read */
+function markReads(f, op, reads) { for (const r of op.reads || []) reads.add(keyOf(f, cellIn(f, r))); }
 function applyOp(ex, st, op, reads) {
   const f = top(st);
   switch (op.op) {
@@ -486,19 +1046,21 @@ function applyOp(ex, st, op, reads) {
       if (!f) throw new Error('declare without frame');
       if (f.cells.some(c => c.name === op.name)) throw new Error('duplicate cell ' + op.name);
       const v = ('from' in op || 'value' in op) ? readValue(f, op, reads) : undefined;
+      markReads(f, op, reads);
       f.cells.push({ name: op.name, type: op.type, ref: !PRIMS.has(op.type), value: v }); break;
     }
-    case 'set': { const c = cellIn(f, op.name); c.value = readValue(f, op, reads); break; }
+    case 'set': { const c = cellIn(f, op.name); markReads(f, op, reads); c.value = readValue(f, op, reads); break; }
     case 'setField': {
       const c = cellIn(f, op.via); reads.add(keyOf(f, c));
       if (c.value == null) { st.exc = 'NullPointerException'; st.out.push({ text: 'Exception in thread "main" java.lang.NullPointerException', err: true }); break; }
       const o = st.heap.find(o => o.id === c.value);
       const fl = o && o.fields.find(x => x.name === op.field);
       if (!fl) throw new Error('unknown field ' + op.field);
+      markReads(f, op, reads);
       fl.value = readValue(f, op, reads); break;
     }
     case 'print': {
-      for (const r of op.reads || []) reads.add(keyOf(f, cellIn(f, r)));
+      markReads(f, op, reads);
       st.out.push({ text: String(op.text) }); break;
     }
     default: throw new Error('unknown op ' + op.op);
