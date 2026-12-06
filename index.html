@@ -15,6 +15,7 @@
    PICTURE: the Stack / Heap board with coloured wires from cells to objects, editable before, animated after.
    COLOUR and TYPE: white and ink, frame colours blue, green, red, amber; safety yellow only for "just changed"; Figtree + JetBrains Mono.
    LAYOUT: code left, board right; stacked under 900px with the board kept two-column. */
+:root{--k:1}
 :root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#14171d;--mute:#5f6672;--line:#d8dce3;--sz:#e9eef6;--dot:#cdd3dc;--hot:#ffe24a;--hotink:#14171d;--f0:#1f5eff;--f1:#00915a;--f2:#e0383e;--f3:#c97800;--bad:#d92d20;--ok:#00915a;--code:#11141a;--codeink:#e5e8ee;--shadow:0 1px 2px rgba(20,23,29,.06),0 8px 24px rgba(20,23,29,.08)}
 :root[data-look=dark]{color-scheme:dark;--bg:#0e1014;--card:#171a20;--ink:#eceef2;--mute:#9aa1ad;--line:#2b3039;--sz:#131a25;--dot:#2a303a;--f0:#6b9dff;--f1:#33cc8f;--f2:#ff6b70;--f3:#f2a531;--bad:#ff6b6b;--ok:#33cc8f;--code:#090b0e;--codeink:#e5e8ee;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35)}
 *{box-sizing:border-box;min-width:0}
@@ -73,7 +74,8 @@ button,select,input{font:inherit;color:inherit}
 .code{position:relative;background:var(--code);color:var(--codeink);border-radius:14px;padding:14px 0;font:14px/1.8 "JetBrains Mono",ui-monospace,monospace;overflow:auto;max-height:calc(100vh - 170px);box-shadow:var(--shadow)}
 .ln{position:relative;display:grid;grid-template-columns:2.8em minmax(0,1fr);white-space:pre;padding-right:16px;border-left:4px solid transparent;transition:background .25s}
 .ln i{font-style:normal;color:#5d6573;text-align:right;padding-right:14px;user-select:none}
-.ln.cur{background:rgba(255,226,74,.16);border-left-color:var(--hot)}
+.lines{position:relative;min-width:100%;width:max-content}
+.bar{position:absolute;left:0;right:0;top:0;background:rgba(255,226,74,.16);border-left:4px solid var(--hot);pointer-events:none;transition:transform calc(.32s * var(--k)) cubic-bezier(.3,.7,.3,1),height .2s}
 .ln.cur i{color:var(--hot)}
 .ln.snap{border-left-color:#7aa2ff;background:rgba(122,162,255,.14)}
 .ln.snap::after{content:attr(data-tag);position:absolute;right:10px;top:50%;transform:translateY(-50%);font:700 11px/1 Figtree,sans-serif;padding:4px 7px;border-radius:99px;background:#7aa2ff;color:#0b0d10}
@@ -111,7 +113,10 @@ button,select,input{font:inherit;color:inherit}
 .frame>header b{font:700 14px "JetBrains Mono",monospace;color:var(--fc)}
 .frame>header span{font-size:12px;color:var(--mute);font-weight:600}
 .frame.ghost{opacity:.45;border-left-style:dashed;box-shadow:none;outline:1.5px dashed var(--line)}
-.frame.fresh,.obj.fresh{animation:pop .4s ease-out}
+.frame.ghost>header{padding-bottom:7px}
+.frame.ghost .cells{display:none}.frame.ghost.open .cells{display:grid}
+.frame.fresh{animation:frameIn calc(.32s * var(--k)) cubic-bezier(.2,.8,.3,1)}
+.obj.fresh{animation:objIn calc(.45s * var(--k)) ease-out}
 .cells,.fields{padding:6px 10px 10px;display:grid;gap:7px}
 .cell{display:grid;grid-template-columns:minmax(0,4.4em) minmax(0,1fr);gap:8px;align-items:center}
 .cn{font:700 14px/1.1 "JetBrains Mono",monospace;overflow-wrap:anywhere}
@@ -121,6 +126,9 @@ button,select,input{font:inherit;color:inherit}
 .v.chg{background:var(--hot);color:var(--hotink);border-color:var(--hotink)}
 .v.read{outline:2.5px dashed var(--fc,var(--f0));outline-offset:2px}
 .v.bad{border-color:var(--bad);box-shadow:0 0 0 1.5px var(--bad) inset}
+.v.pending{color:transparent;background:var(--bg);border-color:var(--line);transition:none}.v.pending .dot{opacity:0}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden}
+.chip{position:absolute;left:0;top:0;padding:3px 9px;border-radius:7px;background:var(--hot);color:var(--hotink);border:1.5px solid var(--hotink);font:700 14px/1.3 "JetBrains Mono",monospace;white-space:nowrap;box-shadow:0 6px 16px rgba(20,23,29,.25);will-change:transform}
 input.v{font-size:16px;padding-right:10px}
 input.v::placeholder{color:var(--mute);opacity:.7}
 .slot{cursor:grab;touch-action:none;user-select:none}
@@ -132,16 +140,20 @@ input.v::placeholder{color:var(--mute);opacity:.7}
 .obj>header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 10px;border-bottom:1.5px solid var(--line);font:700 14px "JetBrains Mono",monospace;border-radius:9px 9px 0 0}
 .obj>header span{font:600 12px Figtree,sans-serif;color:var(--mute)}
 .obj.chg>header{background:var(--hot);color:var(--hotink)}.obj.chg>header span{color:var(--hotink)}
-.obj.orphan{border-style:dashed;opacity:.6;box-shadow:none}
+.obj.orphan{border-style:dashed;opacity:.6;box-shadow:none;filter:grayscale(1)}
+.obj.orphaning{animation:orphanIn calc(.7s * var(--k)) ease-out}
 .obj.target{outline:3px solid var(--f0);outline-offset:3px}
 .orph{padding:6px 10px 0;font-size:13px;color:var(--bad);font-weight:700;line-height:1.35}
 .del{border:0;background:none;cursor:pointer;width:32px;height:28px;margin:-4px -6px -4px 0;border-radius:6px;font-size:18px;line-height:1;color:var(--mute)}
 .del:hover{background:var(--bg);color:var(--bad)}
 .add{width:100%;min-height:44px;border:1.5px dashed var(--ink);border-radius:10px;background:var(--card);cursor:pointer;font-weight:700}
-@keyframes pop{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes frameIn{from{opacity:0;transform:translateY(-28px)}to{opacity:1;transform:none}}
+@keyframes objIn{from{opacity:0;transform:scale(.88);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes orphanIn{from{opacity:1;filter:none}to{opacity:.6;filter:grayscale(1)}}
 .w{fill:none;stroke-width:2.5;stroke-linecap:round}
 .w.c0{stroke:var(--f0)}.w.c1{stroke:var(--f1)}.w.c2{stroke:var(--f2)}.w.c3{stroke:var(--f3)}.w.ck{stroke:var(--ink)}
-.w.hot{stroke-width:3.5;stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s ease-out forwards}
+.w.hot{stroke-width:3.5;stroke-dasharray:1;stroke-dashoffset:1;animation:draw calc(.6s * var(--k)) ease-out forwards}
+.w.ret{stroke-dasharray:1;stroke-dashoffset:0}
 .w.tmp{stroke-dasharray:6 6}
 .m0{fill:var(--f0)}.m1{fill:var(--f1)}.m2{fill:var(--f2)}.m3{fill:var(--f3)}.mk{fill:var(--ink)}
 @keyframes draw{to{stroke-dashoffset:0}}
@@ -156,8 +168,10 @@ input.v::placeholder{color:var(--mute);opacity:.7}
 .oline input{min-height:40px;padding:0 10px;border:1.5px solid #2e3440;border-radius:8px;background:#1a1e26;color:var(--codeink);font:16px "JetBrains Mono",monospace}
 .help{margin:12px 0 0;font-size:14px;color:var(--mute)}
 .help b{color:var(--ink)}
-.submit{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
-.submit span{color:var(--mute);font-size:14px}
+.submit{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:18px}
+.watchbox{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}
+.watchbox small{color:var(--mute);font-size:13px;padding-left:2px}
+.leftmsg{margin:10px 0 0;color:var(--mute);font-size:14px}
 #picker{position:fixed;z-index:50;background:var(--card);border:1.5px solid var(--ink);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:grid;gap:4px;min-width:200px}
 #picker button{min-height:40px;text-align:left;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font-weight:600}
 #picker button:hover,#picker button:focus-visible{background:var(--bg)}
@@ -173,8 +187,9 @@ input.v::placeholder{color:var(--mute);opacity:.7}
       </div>
       <div class="submit">
         <button class="btn primary" id="go" type="button" disabled data-i="check"></button>
-        <span id="leftMsg"></span>
+        <span class="watchbox"><button class="btn" id="watch" type="button" data-i="watch"></button><small data-i="watchNote"></small></span>
       </div>
+      <p class="leftmsg" id="leftMsg"></p>
     </div>
 
 <style>
@@ -188,6 +203,9 @@ input.v::placeholder{color:var(--mute);opacity:.7}
 .tl button.now::before{background:var(--ink);top:9px;height:12px}
 .tl button.cp::after,.tl button.dv::after{content:"";position:absolute;left:50%;top:0;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#7aa2ff}
 .tl button.dv::after{background:var(--bad)}
+.tl button.dv.pulse::after{animation:beat calc(.45s * var(--k)) ease-in-out 2}
+@keyframes beat{50%{transform:scale(2);box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 30%,transparent)}}
+.watched{margin-top:4px}.watched p{margin:0}
 .explain{padding:14px 16px;border-radius:12px;background:var(--card);box-shadow:var(--shadow);margin-bottom:16px;min-height:96px}
 .explain p{margin:0}
 .rule{margin-top:8px!important;font-size:14px;color:var(--mute)}
@@ -240,6 +258,7 @@ input.v::placeholder{color:var(--mute);opacity:.7}
   </section>
 </main>
 <div id="picker" hidden role="menu"></div>
+<div id="fx" aria-hidden="true"></div>
 
 <script>
 {
@@ -252,7 +271,8 @@ const UI = {
     phPredict: 'Predice', phCheck: 'Comprueba', codeLabel: 'Código del ejercicio', snapTag: 'foto',
     askHelp: 'Escribe lo que contiene cada celda. Para una referencia, arrastra desde su punto hasta un objeto, o tócala y elige. Crea los objetos que creas que existen.',
     consoleAsk: 'Consola: ¿qué imprime cada println?', addrHelp: 'La dirección de tus objetos da igual: lo que cuenta es <b>a qué objeto llega cada flecha</b>.',
-    check: 'Comprobar con la animación', missing1: 'Te falta 1 hueco por rellenar.', missingN: 'Te faltan {0} huecos por rellenar.', ready: 'Listo. Vamos a comprobarlo.',
+    check: 'Comprobar con la animación', watch: 'Ver la ejecución', watchNote: 'Sin corregir tu predicción',
+    watched: 'Has visto la ejecución sin predecir. Cuando quieras ponerte a prueba, repite el ejercicio.', missing1: 'Te falta 1 hueco por rellenar.', missingN: 'Te faltan {0} huecos por rellenar.', ready: 'Listo. Vamos a comprobarlo.',
     first: 'Inicio', prev: 'Anterior', play: 'Reproducir', pause: 'Pausa', next: 'Siguiente', speed: 'Velocidad', slow: 'Lenta', normal: 'Normal', fast: 'Rápida',
     before: 'Antes de empezar', stepOf: 'Paso {0} de {1}', step: 'Paso {0}', start: 'Inicio', divHere: ', aquí falla tu predicción',
     console: 'Consola', noOutput: '(sin salida todavía)', outLine: 'Línea {0}', outPh: '¿qué sale?',
@@ -276,7 +296,8 @@ const UI = {
     phPredict: 'Predict', phCheck: 'Check', codeLabel: 'Exercise code', snapTag: 'snapshot',
     askHelp: 'Write what each cell contains. For a reference, drag from its dot to an object, or tap it and choose. Create the objects you think exist.',
     consoleAsk: 'Console: what does each println print?', addrHelp: 'Your objects’ addresses don’t matter: what counts is <b>which object each arrow reaches</b>.',
-    check: 'Check with the animation', missing1: '1 blank left to fill in.', missingN: '{0} blanks left to fill in.', ready: 'Ready. Let’s check it.',
+    check: 'Check with the animation', watch: 'Watch it run', watchNote: 'Without grading your prediction',
+    watched: 'You watched it run without predicting. Whenever you want to test yourself, try the exercise again.', missing1: '1 blank left to fill in.', missingN: '{0} blanks left to fill in.', ready: 'Ready. Let’s check it.',
     first: 'Start', prev: 'Previous', play: 'Play', pause: 'Pause', next: 'Next', speed: 'Speed', slow: 'Slow', normal: 'Normal', fast: 'Fast',
     before: 'Before starting', stepOf: 'Step {0} of {1}', step: 'Step {0}', start: 'Start', divHere: ', your prediction fails here',
     console: 'Console', noOutput: '(no output yet)', outLine: 'Line {0}', outPh: 'what is printed?',
@@ -1025,12 +1046,24 @@ function readValue(f, op, reads) {
 }
 /* computed ops ("y = y + 1": value 6, reads ['y']) and print mark the cells they read */
 function markReads(f, op, reads) { for (const r of op.reads || []) reads.add(keyOf(f, cellIn(f, r))); }
-function applyOp(ex, st, op, reads) {
+/* what a cell content looks like on a flying token: 5, @4821, null */
+const showVal = (st, ref, v) => ref ? (v == null ? 'null' : '@' + ((st.heap.find(o => o.id === v) || {}).addr || '????')) : String(v);
+/* flows: the copies a step makes, for the flight animation. Keys: "fid:name" (cell), "objId.field", "obj:objId", "out:k".
+   A copy from a cell (from) or a fresh object's address flies; a computed value (value + reads) or a literal only flashes. */
+function copyFlow(st, f, op, dest, cell, flows) {
+  if ('from' in op) flows.push({ from: keyOf(f, cellIn(f, op.from)), to: dest, label: showVal(st, cell.ref, cell.value) });
+  else if (cell.ref && cell.value != null && !(op.reads || []).length) flows.push({ from: 'obj:' + cell.value, to: dest, label: showVal(st, true, cell.value) });
+}
+function applyOp(ex, st, op, reads, flows) {
   const f = top(st);
   switch (op.op) {
     case 'call': {
       const nf = { fid: ++st.fid, method: op.method, cells: [] };
-      for (const p of op.params || []) nf.cells.push({ name: p.name, type: p.type, ref: !PRIMS.has(p.type), value: readValue(f, p, reads) });
+      for (const p of op.params || []) {
+        const c = { name: p.name, type: p.type, ref: !PRIMS.has(p.type), value: readValue(f, p, reads) };
+        nf.cells.push(c);
+        copyFlow(st, f, p, keyOf(nf, c), c, flows);
+      }
       st.frames.push(nf); break;
     }
     case 'return': if (!f) throw new Error('return without frame'); st.frames.pop(); break;
@@ -1047,9 +1080,18 @@ function applyOp(ex, st, op, reads) {
       if (f.cells.some(c => c.name === op.name)) throw new Error('duplicate cell ' + op.name);
       const v = ('from' in op || 'value' in op) ? readValue(f, op, reads) : undefined;
       markReads(f, op, reads);
-      f.cells.push({ name: op.name, type: op.type, ref: !PRIMS.has(op.type), value: v }); break;
+      const c = { name: op.name, type: op.type, ref: !PRIMS.has(op.type), value: v };
+      f.cells.push(c);
+      if (v !== undefined) copyFlow(st, f, op, keyOf(f, c), c, flows);
+      break;
     }
-    case 'set': { const c = cellIn(f, op.name); markReads(f, op, reads); c.value = readValue(f, op, reads); break; }
+    case 'set': {
+      const c = cellIn(f, op.name);
+      markReads(f, op, reads);
+      c.value = readValue(f, op, reads);
+      copyFlow(st, f, op, keyOf(f, c), c, flows);
+      break;
+    }
     case 'setField': {
       const c = cellIn(f, op.via); reads.add(keyOf(f, c));
       if (c.value == null) { st.exc = 'NullPointerException'; st.out.push({ text: 'Exception in thread "main" java.lang.NullPointerException', err: true }); break; }
@@ -1057,11 +1099,15 @@ function applyOp(ex, st, op, reads) {
       const fl = o && o.fields.find(x => x.name === op.field);
       if (!fl) throw new Error('unknown field ' + op.field);
       markReads(f, op, reads);
-      fl.value = readValue(f, op, reads); break;
+      fl.value = readValue(f, op, reads);
+      if ('from' in op) copyFlow(st, f, op, o.id + '.' + fl.name, fl, flows);
+      break;
     }
     case 'print': {
       markReads(f, op, reads);
-      st.out.push({ text: String(op.text) }); break;
+      st.out.push({ text: String(op.text) });
+      if ((op.reads || []).length) flows.push({ from: keyOf(f, cellIn(f, op.reads[0])), to: 'out:' + (st.out.length - 1), label: String(op.text) });
+      break;
     }
     default: throw new Error('unknown op ' + op.op);
   }
@@ -1071,12 +1117,12 @@ function simulate(ex) {
   let st = structuredClone(EMPTY);
   for (const step of steps) {
     st = structuredClone(st);
-    const reads = new Set();
+    const reads = new Set(), flows = [];
     for (const op of step.ops || []) {
       if (st.exc) break;
-      try { applyOp(ex, st, op, reads); } catch (e) { errs.push('Step "' + step.id + '": ' + e.message); }
+      try { applyOp(ex, st, op, reads, flows); } catch (e) { errs.push('Step "' + step.id + '": ' + e.message); }
     }
-    snaps.push({ st, reads });
+    snaps.push({ st, reads, flows });
   }
   const prints = [];
   snaps.forEach((s, i) => { const before = i ? snaps[i - 1].st.out.length : 0; s.st.out.slice(before).forEach(o => prints.push({ step: i, line: steps[i].line, text: o.text, err: !!o.err })); });
@@ -1220,16 +1266,31 @@ const hl = line => {
 
 const S = { ex: null, sim: null, ids: null, phase: 'predict', i: 0, playing: false, timer: 0, draw: [], out: [], items: [], divAt: {}, seen: new Set(), nextId: 1 };
 
-function renderCode(cur, snaps) {
-  const el = $('#code');
+/* code panel: lines are rebuilt only when the exercise, language or snapshot marks change,
+   so the highlight bar can slide from the previous line to the new one */
+function renderCode(cur, snaps, anim) {
+  const el = $('#code'), key = S.ex.id + '|' + lang + '|' + (snaps || []).join(',');
   el.setAttribute('aria-label', T('codeLabel'));
-  el.innerHTML = S.ex.code.map((l, k) => '<div class="ln' + (k + 1 === cur ? ' cur' : '') + (snaps && snaps.includes(k + 1) ? ' snap" data-tag="' + esc(T('snapTag')) : '') + '"><i>' + (k + 1) + '</i><span>' + (hl(l) || ' ') + '</span></div>').join('');
-  const c = el.querySelector('.cur');
-  if (c && el.scrollHeight > el.clientHeight + 4) el.scrollTo({ top: c.offsetTop - el.clientHeight / 2, behavior: 'smooth' });
+  if (el.dataset.key !== key) {
+    el.dataset.key = key;
+    el.innerHTML = '<div class="lines"><div class="bar" hidden></div>' + S.ex.code.map((l, k) => '<div class="ln' + (snaps && snaps.includes(k + 1) ? ' snap" data-tag="' + esc(T('snapTag')) : '') + '"><i>' + (k + 1) + '</i><span>' + (hl(l) || ' ') + '</span></div>').join('') + '</div>';
+  }
+  el.querySelectorAll('.ln.cur').forEach(l => l.classList.remove('cur'));
+  const bar = el.querySelector('.bar'), ln = cur ? el.querySelectorAll('.ln')[cur - 1] : null;
+  if (!ln) { bar.hidden = true; return; }
+  ln.classList.add('cur');
+  const slide = anim && !bar.hidden;
+  bar.hidden = false;
+  if (!slide) bar.style.transition = 'none';
+  bar.style.height = ln.offsetHeight + 'px';
+  bar.style.transform = 'translateY(' + ln.offsetTop + 'px)';
+  if (!slide) { void bar.offsetHeight; bar.style.transition = ''; }
+  if (el.scrollHeight > el.clientHeight + 4) el.scrollTo({ top: ln.offsetTop - el.clientHeight / 2, behavior: slide ? 'smooth' : 'auto' });
 }
 
-/* A board model: { frames:[{title,depth,ghost,fresh,active,cells:[cell]}], objs:[{id,addr,cls,fresh,chg,orphan,fields:[cell]}], addr(id), marks:Set, countBad }
-   cell: { key, name, type, ref, value, chg, read } ; mode: 'run' | 'edit' | 'mine' */
+/* A board model: { frames:[{title,depth,ghost,fresh,active,cells:[cell]}], objs:[{id,addr,cls,fresh,chg,orphan,orphaning,fields:[cell]}], addr(id), marks:Set, countBad, anim }
+   cell: { key, name, type, ref, value, chg, read } ; mode: 'run' | 'edit' | 'mine'.
+   Identifiers are shown through nm(); keys stay canonical. */
 function valueHtml(c, m, mode, ci) {
   const bad = m.marks && m.marks.has(c.key) ? ' bad' : '';
   if (mode === 'edit' && !c.ref)
@@ -1238,22 +1299,22 @@ function valueHtml(c, m, mode, ci) {
   if (mode === 'edit') {
     const lbl = c.value === undefined ? T('choose') : c.value === null ? 'null' : '@' + m.addr(c.value);
     return '<div class="v slot' + (c.value === undefined ? ' unset' : c.value === null ? ' nul' : '') + '" role="button" tabindex="0" data-k="' + esc(c.key) + '" data-c="' + ci + '" aria-label="' + esc(T('refOf', nm(c.name), lbl)) + '">' +
-      esc(lbl) + '<span class="dot"' + (c.value ? ' data-to="' + esc(c.value) + '"' : '') + ' data-c="' + ci + '"></span></div>';
+      esc(lbl) + '<span class="dot"' + (c.value ? ' data-to="' + esc(c.value) + '"' : '') + ' data-k="' + esc(c.key) + '" data-c="' + ci + '"></span></div>';
   }
-  const cls = 'v' + (c.chg ? ' chg' : '') + (c.read ? ' read' : '') + bad;
+  const cls = 'v' + (c.chg ? ' chg' : '') + (c.read ? ' read' : '') + bad, k = ' data-k="' + esc(c.key) + '"';
   if (c.ref && c.value != null)
-    return '<div class="' + cls + '">@' + esc(m.addr(c.value)) + (c.dead ? '' : '<span class="dot" data-to="' + esc(c.value) + '" data-c="' + ci + '"' + (c.chg ? ' data-hot="1"' : '') + '></span>') + '</div>';
+    return '<div class="' + cls + '"' + k + '>@' + esc(m.addr(c.value)) + (c.dead ? '' : '<span class="dot" data-to="' + esc(c.value) + '" data-k="' + esc(c.key) + '" data-c="' + ci + '"' + (c.chg ? ' data-hot="1"' : '') + '></span>') + '</div>';
   const t = c.value === undefined || c.value === '' ? '?' : c.value === null ? 'null' : String(c.value);
-  return '<div class="' + cls + (c.value == null ? ' nul' : '') + '">' + esc(t) + '</div>';
+  return '<div class="' + cls + (c.value == null ? ' nul' : '') + '"' + k + '>' + esc(t) + '</div>';
 }
 const cellHtml = (c, m, mode, ci) => '<div class="cell"><div class="cn">' + esc(nm(c.name)) + '<small>' + esc(nm(c.type)) + '</small></div>' + valueHtml(c, m, mode, ci) + '</div>';
 function boardHtml(m, mode) {
   const fr = [...(m.ghosts || []), ...[...m.frames].reverse()].map(f =>
-    '<div class="frame c' + (f.depth % 4) + (f.ghost ? ' ghost' : '') + (f.fresh ? ' fresh' : '') + '"><header><b>' + esc(nm(f.title)) + '()</b><span>' +
+    '<div class="frame c' + (f.depth % 4) + (f.ghost ? ' ghost' + (m.anim ? ' open' : '') : '') + (f.fresh && m.anim ? ' fresh' : '') + '"><header><b>' + esc(nm(f.title)) + '()</b><span>' +
     (f.ghost ? T('destroyed') : f.active ? T('active') : '') + '</span></header><div class="cells">' +
-    (f.cells.length ? f.cells.map(c => cellHtml(f.ghost ? { ...c, dead: true } : c, m, f.ghost ? 'run' : mode, f.depth % 4)).join('') : '<div class="empty">' + T('noCells') + '</div>') + '</div></div>').join('');
+    (f.cells.length ? f.cells.map(c => cellHtml(f.ghost ? { ...c, dead: true, chg: false, read: false } : c, m, f.ghost ? 'run' : mode, f.depth % 4)).join('') : '<div class="empty">' + T('noCells') + '</div>') + '</div></div>').join('');
   const objs = m.objs.map(o =>
-    '<div class="obj' + (o.fresh ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(nm(o.cls)) +
+    '<div class="obj' + (o.fresh && m.anim ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + (o.orphaning && m.anim ? ' orphaning' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(nm(o.cls)) +
     (mode === 'edit' ? '</span><button class="del" type="button" data-del="' + esc(o.id) + '" aria-label="' + esc(T('delObj', o.addr)) + '">×</button>' : '</span>') + '</header>' +
     (o.orphan ? '<div class="orph">' + T('orphan') + '</div>' : '') +
     '<div class="fields">' + o.fields.map(fl => cellHtml(fl, m, mode, 'k')).join('') + '</div></div>').join('');
@@ -1262,12 +1323,19 @@ function boardHtml(m, mode) {
     '</div><div class="zone hz' + (m.countBad ? ' bad' : '') + '"><div class="zh"><b>Heap</b><span>' + T('heapSub') + '</span></div>' + (objs || (mode === 'edit' ? '' : '<div class="empty">' + T('noObjs') + '</div>')) + add + '</div>';
 }
 
+/* Wires: one <path> per reference cell, keyed by the cell key, reused between redraws of the same render
+   so a running "draw" animation is not restarted. board._geo keeps the geometry for the next step's retraction. */
+const SVGNS = 'http://www.w3.org/2000/svg';
 function drawWires(board, animate, tmp) {
   if (!board || board.offsetParent === null) return;
   const b = board.getBoundingClientRect(), svg = board.querySelector('svg');
   if (!svg) return;
-  const byTarget = {};
-  let paths = '';
+  const mk = c => 'url(#mk-' + board.id + '-' + c + ')';
+  if (!svg._paths) {
+    svg.innerHTML = '<defs>' + ['0', '1', '2', '3', 'k'].map(c => '<marker id="mk-' + board.id + '-' + c + '" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="m' + c + '" d="M0,0L10,5L0,10z"/></marker>').join('') + '</defs>';
+    svg._paths = new Map();
+  }
+  const byTarget = {}, keep = new Set(), geo = {};
   for (const dot of board.querySelectorAll('.dot[data-to]')) {
     const o = board.querySelector('.obj[data-id="' + CSS.escape(dot.dataset.to) + '"]');
     if (!o) continue;
@@ -1277,11 +1345,33 @@ function drawWires(board, animate, tmp) {
     const left = t.left - b.left > sx - 20;
     const ex = left ? t.left - b.left - 4 : t.right - b.left + 4, ey = t.top - b.top + 10 + n * 8;
     const dx = Math.max(24, Math.abs(ex - sx) / 2) * (left ? 1 : -1);
-    paths += '<path pathLength="1" marker-end="url(#mk' + dot.dataset.c + ')" class="w c' + dot.dataset.c + (animate && dot.dataset.hot ? ' hot' : '') +
-      '" d="M' + sx + ',' + sy + ' C' + (sx + Math.abs(dx)) + ',' + sy + ' ' + (ex - dx) + ',' + ey + ' ' + ex + ',' + ey + '"/>';
+    const d = 'M' + sx + ',' + sy + ' C' + (sx + Math.abs(dx)) + ',' + sy + ' ' + (ex - dx) + ',' + ey + ' ' + ex + ',' + ey;
+    const k = dot.dataset.k, c = dot.dataset.c;
+    keep.add(k); geo[k] = { d, c, to: dot.dataset.to };
+    let p = svg._paths.get(k);
+    if (p && p.dataset.to !== dot.dataset.to) { p.remove(); p = null; }
+    if (!p) {
+      p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('pathLength', '1');
+      p.dataset.to = dot.dataset.to;
+      p.setAttribute('class', 'w c' + c);
+      if (animate && dot.dataset.hot && !reduced()) {
+        p.classList.add('hot');
+        p.addEventListener('animationend', () => p.setAttribute('marker-end', mk(c)), { once: true });
+      } else p.setAttribute('marker-end', mk(c));
+      svg.appendChild(p);
+      svg._paths.set(k, p);
+    }
+    p.setAttribute('d', d);
   }
-  if (tmp) paths += '<path class="w tmp c' + tmp.c + '" d="M' + (tmp.sx - b.left) + ',' + (tmp.sy - b.top) + ' L' + (tmp.x - b.left) + ',' + (tmp.y - b.top) + '"/>';
-  svg.innerHTML = '<defs>' + ['0', '1', '2', '3', 'k'].map(c => '<marker id="mk' + c + '" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="m' + c + '" d="M0,0L10,5L0,10z"/></marker>').join('') + '</defs>' + paths;
+  for (const [k, p] of svg._paths) if (!keep.has(k)) { p.remove(); svg._paths.delete(k); }
+  let tp = svg.querySelector('.tmp');
+  if (tmp) {
+    if (!tp) { tp = document.createElementNS(SVGNS, 'path'); svg.appendChild(tp); }
+    tp.setAttribute('class', 'w tmp c' + tmp.c);
+    tp.setAttribute('d', 'M' + (tmp.sx - b.left) + ',' + (tmp.sy - b.top) + ' L' + (tmp.x - b.left) + ',' + (tmp.y - b.top));
+  } else if (tp) tp.remove();
+  board._geo = geo;
 }
 
 /* ---------- predict phase ---------- */
@@ -1411,8 +1501,8 @@ function reachable(st) {
   }
   return seen;
 }
-function runModel(i) {
-  const sn = S.sim.snaps[i], st = sn.st, prev = i ? S.sim.snaps[i - 1].st : EMPTY, live = reachable(st);
+function runModel(i, anim) {
+  const sn = S.sim.snaps[i], st = sn.st, prev = i ? S.sim.snaps[i - 1].st : EMPTY, live = reachable(st), wasLive = reachable(prev);
   const pf = new Map(prev.frames.map(f => [f.fid, f]));
   const cells = (f, old) => f.cells.map(c => {
     const oc = old && old.cells.find(x => x.name === c.name);
@@ -1420,12 +1510,13 @@ function runModel(i) {
   });
   const all = [...prev.heap, ...st.heap];
   return {
+    anim,
     frames: st.frames.map((f, d) => ({ title: f.method, depth: d, fresh: !pf.has(f.fid), active: d === st.frames.length - 1, cells: cells(f, pf.get(f.fid)) })),
     ghosts: prev.frames.filter(f => !st.frames.some(g => g.fid === f.fid)).reverse()
       .map(f => ({ title: f.method, depth: prev.frames.indexOf(f), ghost: true, cells: f.cells.map(c => ({ key: keyOf(f, c), name: c.name, type: c.type, ref: c.ref, value: c.value })) })),
     objs: st.heap.map(o => {
       const old = prev.heap.find(x => x.id === o.id);
-      return { id: o.id, addr: o.addr, cls: o.cls, fresh: !old, chg: !old, orphan: !live.has(o.id),
+      return { id: o.id, addr: o.addr, cls: o.cls, fresh: !old, chg: !old, orphan: !live.has(o.id), orphaning: !!old && !live.has(o.id) && wasLive.has(o.id),
         fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: fl.value, chg: !!old && old.fields.find(x => x.name === fl.name).value !== fl.value })) };
     }),
     addr: id => (all.find(o => o.id === id) || { addr: '????' }).addr
@@ -1433,20 +1524,32 @@ function runModel(i) {
 }
 
 function judge() {
-  S.items = evaluate();
+  S.items = S.watch ? [] : evaluate();
   S.divAt = {};
   for (const it of S.items) if (!it.ok) (S.divAt[it.diverge] ||= []).push(it);
 }
 function startRun() {
+  S.watch = false;
   judge();
   S.seen = new Set();
   setPhase('run');
   go(0);
   $('#app').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+/* watch mode: the same animation, nothing graded, playback starts by itself at Normal speed */
+function startWatch() {
+  S.watch = true;
+  judge();
+  S.seen = new Set();
+  setPhase('run');
+  $('#speed').value = '1600'; setSpeed();
+  go(0);
+  $('#app').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  play();
+}
 
 function renderTimeline() {
-  const cps = new Set(S.ex.predict.snapshots.map(c => S.ids.get(c.at)));
+  const cps = new Set(S.watch ? [] : S.ex.predict.snapshots.map(c => S.ids.get(c.at)));
   $('#tl').innerHTML = S.sim.steps.map((s, k) => '<button type="button" data-i="' + k + '" class="' + (k < S.i ? 'past' : '') + (k === S.i ? ' now' : '') +
     (S.divAt[k] ? ' dv' : cps.has(k) ? ' cp' : '') + '" aria-label="' + esc((k ? T('step', k) : T('start')) + (S.divAt[k] ? T('divHere') : '')) + '"></button>').join('');
 }
@@ -1457,6 +1560,7 @@ function renderExplain(step) {
       d.map(it => '<p>' + T('divLine', esc(cap(it.label)), esc(it.given || T('nothing')), esc(it.expected), esc(it.why)) + '</p>').join('') + '</div>' : '');
 }
 function renderResults() {
+  if (S.watch) { $('#results').innerHTML = '<div class="card watched"><p>' + esc(T('watched')) + '</p></div>'; return; }
   const last = S.sim.steps.length - 1, done = S.i === last;
   const row = it => {
     const shown = S.i >= it.reveal;
@@ -1474,15 +1578,136 @@ function renderResults() {
       : '<div class="res"><p class="yours">' + esc(T('memLater', S.sim.steps[mem[0] ? mem[0].reveal : 0].line)) + '</p></div>');
 }
 
-function go(i) {
-  const last = S.sim.steps.length - 1;
-  S.i = Math.max(0, Math.min(last, i));
+/* ==================== EFFECTS ====================
+   Only when moving one step forward; jumps and going back paint the final state.
+   Durations scale with the chosen speed (factor K, also the CSS variable --k) and all end before the next step.
+   prefers-reduced-motion: no effect is started at all. */
+const FX = { gen: 0, timers: [], anims: [], raf: 0 };
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const K = () => (+$('#speed').value || 1600) / 1600;
+function setSpeed() { root.style.setProperty('--k', String(K())); }
+function clearFx() {
+  FX.gen++;
+  FX.timers.forEach(clearTimeout); FX.timers = [];
+  FX.anims.forEach(a => { try { a.cancel(); } catch (e) {} }); FX.anims = [];
+  cancelAnimationFrame(FX.raf);
+  $('#fx').replaceChildren();
+}
+const later = (ms, fn) => { const g = FX.gen; FX.timers.push(setTimeout(() => { if (g === FX.gen) fn(); }, ms)); };
+const anim = (el, kf, opt) => { const a = el.animate(kf, opt); FX.anims.push(a); return a; };
+function fxTarget(board, key) {
+  if (key.startsWith('obj:')) return board.querySelector('.obj[data-id="' + CSS.escape(key.slice(4)) + '"]>header');
+  if (key.startsWith('out:')) return $('#rout').children[+key.slice(4)] || null;
+  return board.querySelector('.v[data-k="' + CSS.escape(key) + '"]');
+}
+/* keep the wires glued to cells and objects while frames slide or collapse */
+function trackWires(ms) {
+  const g = FX.gen, end = performance.now() + ms;
+  const loop = () => { if (g !== FX.gen) return; drawWires($('#rboard')); if (performance.now() < end) FX.raf = requestAnimationFrame(loop); };
+  FX.raf = requestAnimationFrame(loop);
+}
+const flash = (el, k) => anim(el, [{ boxShadow: '0 0 0 0 rgba(255,226,74,.95)', transform: 'scale(1.06)' }, { boxShadow: '0 0 0 12px rgba(255,226,74,0)', transform: 'none' }], { duration: 350 * k, easing: 'ease-out' });
+function typeLine(el, k) {
+  const text = el.dataset.text || el.textContent, dur = Math.min(400, 30 * text.length) * k, g = FX.gen, t0 = performance.now();
+  el.classList.remove('pending');
+  const step = () => {
+    if (g !== FX.gen) return;
+    const n = Math.min(text.length, Math.ceil((performance.now() - t0) / dur * text.length));
+    el.textContent = text.slice(0, Math.max(1, n));
+    if (n < text.length) requestAnimationFrame(step);
+  };
+  step();
+}
+/* the copy token: leaves the source, flies on a curve, lands on the destination */
+function fly(src, dst, label, dur, arrive) {
+  const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
+  const chip = document.createElement('div');
+  chip.className = 'chip'; chip.textContent = label;
+  $('#fx').appendChild(chip);
+  const w = chip.offsetWidth, h = chip.offsetHeight;
+  const x0 = a.left + a.width / 2 - w / 2, y0 = a.top + a.height / 2 - h / 2;
+  const x1 = b.left + (b.width > 160 ? 40 : b.width / 2) - w / 2, y1 = b.top + b.height / 2 - h / 2;
+  const dist = Math.hypot(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = Math.min(y0, y1) - Math.min(90, 24 + dist * .25);
+  const kf = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, u = 1 - t;
+    const x = u * u * x0 + 2 * u * t * cx + t * t * x1, y = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    kf.push({ offset: t, opacity: t < .08 ? t / .08 : t > .92 ? (1 - t) / .08 : 1, transform: 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (1 + .18 * Math.sin(Math.PI * t)).toFixed(3) + ')' });
+  }
+  const an = anim(chip, kf, { duration: dur, easing: 'ease-in-out', fill: 'forwards' });
+  an.onfinish = () => {
+    if (Array.isArray(window.jxDebug)) {
+      const c = chip.getBoundingClientRect(), d = dst.getBoundingClientRect();
+      window.jxDebug.push({ label, inside: c.left + c.width / 2 >= d.left - 2 && c.left + c.width / 2 <= d.right + 2 && c.top + c.height / 2 >= d.top - 2 && c.top + c.height / 2 <= d.bottom + 2 });
+    }
+    chip.remove(); arrive();
+  };
+}
+function runFx(i, prevGeo) {
+  const g = FX.gen, k = K(), board = $('#rboard'), sn = S.sim.snaps[i], svg = board.querySelector('svg');
+  const tFrame = board.querySelector('.frame.fresh') ? 320 * k : 0, tFly = 650 * k, stagger = 120 * k;
+  let total = 900 * k;
+  /* destroyed frame: collapses to a thin strip labelled "destroyed" */
+  board.querySelectorAll('.frame.ghost.open').forEach(el => {
+    const full = el.offsetHeight; el.classList.remove('open');
+    const thin = el.offsetHeight; el.classList.add('open');
+    el.style.overflow = 'hidden';
+    const a = anim(el, [{ height: full + 'px', opacity: 1 }, { height: thin + 'px', opacity: .45 }], { duration: 450 * k, easing: 'ease-in', fill: 'both' });
+    a.onfinish = () => { el.classList.remove('open'); el.style.overflow = ''; a.cancel(); };
+  });
+  /* arrows that are gone (null, another address or a destroyed cell) retract towards their cell */
+  const geo = board._geo || {};
+  for (const [key, old] of Object.entries(prevGeo)) {
+    if (geo[key] && geo[key].to === old.to) continue;
+    const p = document.createElementNS(SVGNS, 'path');
+    p.setAttribute('pathLength', '1'); p.setAttribute('class', 'w ret c' + old.c); p.setAttribute('d', old.d);
+    svg.appendChild(p);
+    anim(p, [{ strokeDashoffset: 0, opacity: 1 }, { strokeDashoffset: 1, opacity: .3 }], { duration: 380 * k, easing: 'ease-in', fill: 'forwards' }).onfinish = () => p.remove();
+  }
+  /* copies: hide the destination's new content until the token lands on it */
+  const dests = new Set();
+  sn.flows.forEach((f, j) => {
+    const src = fxTarget(board, f.from), dst = fxTarget(board, f.to);
+    if (!src || !dst) return;
+    dests.add(dst);
+    const start = tFrame + j * stagger, arrival = start + tFly;
+    total = Math.max(total, arrival + 400 * k);
+    if (f.to.startsWith('out:')) { dst.dataset.text = dst.textContent; dst.textContent = ''; dst.classList.add('pending'); }
+    else {
+      dst.classList.add('pending');
+      const p = svg._paths && svg._paths.get(f.to);
+      if (p && p.classList.contains('hot')) p.style.animationDelay = arrival + 'ms';
+    }
+    later(start, () => fly(src, dst, f.label, tFly, () => {
+      if (g !== FX.gen) return;
+      if (f.to.startsWith('out:')) typeLine(dst, k);
+      else { dst.classList.remove('pending'); flash(dst, k); }
+    }));
+  });
+  /* changes without a copy (computed values, literals, fields): just a flash */
+  board.querySelectorAll('.v.chg').forEach(el => { if (!dests.has(el)) flash(el, k); });
+  $('#rout').querySelectorAll('.new').forEach(el => { if (!dests.has(el)) typeLine(el, k); });
+  /* divergence: the red dot beats twice and the explanation box nudges */
+  if (S.divAt[i]) {
+    const dot = $('#tl').children[i];
+    if (dot) dot.classList.add('pulse');
+    anim($('#explain'), [{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-3px)' }, { transform: 'none' }], { duration: 480 * k, easing: 'ease-in-out' });
+  }
+  trackWires(Math.max(total, 500 * k));
+}
+
+function go(i, forward) {
+  const last = S.sim.steps.length - 1, to = Math.max(0, Math.min(last, i));
+  const animate = !!forward && to === S.i + 1 && S.phase === 'run' && !reduced();
+  const prevGeo = $('#rboard')._geo || {};
+  clearFx();
+  S.i = to;
   if (S.divAt[S.i]) S.seen.add(S.i);
   const step = S.sim.steps[S.i], st = S.sim.snaps[S.i].st, prev = S.i ? S.sim.snaps[S.i - 1].st : EMPTY;
-  renderCode(step.line);
-  $('#rboard').innerHTML = boardHtml(runModel(S.i), 'run');
+  renderCode(step.line, null, animate);
+  $('#rboard').innerHTML = boardHtml(runModel(S.i, animate), 'run');
   $('#rout').innerHTML = st.out.length ? st.out.map((l, k) => '<div class="' + (k >= prev.out.length ? 'new ' : '') + (l.err ? 'err' : '') + '">' + esc(l.text) + '</div>').join('') : '<div class="none">' + T('noOutput') + '</div>';
-  const ci = S.ex.predict.snapshots.findIndex(c => S.ids.get(c.at) === S.i);
+  const ci = S.watch ? -1 : S.ex.predict.snapshots.findIndex(c => S.ids.get(c.at) === S.i);
   $('#mine').hidden = ci < 0;
   if (ci >= 0) $('#mboard').innerHTML = boardHtml(editModel(ci, new Set(S.items.filter(it => it.cp === ci && !it.ok).map(it => it.mark))), 'mine');
   renderExplain(step);
@@ -1491,14 +1716,19 @@ function go(i) {
   $('#count').textContent = S.i === 0 ? T('before') : T('stepOf', S.i, last);
   $('#bPrev').disabled = $('#bFirst').disabled = S.i === 0;
   $('#bNext').disabled = S.i === last;
-  requestAnimationFrame(() => { drawWires($('#rboard'), true); drawWires($('#mboard')); });
+  const g = FX.gen;
+  requestAnimationFrame(() => {
+    if (g !== FX.gen) return;
+    drawWires($('#rboard'), animate); drawWires($('#mboard'));
+    if (animate) runFx(S.i, prevGeo);
+  });
 }
 function stop() { S.playing = false; clearTimeout(S.timer); $('#bPlay').textContent = T('play'); }
 function tick() {
   const last = S.sim.steps.length - 1;
   if (S.i >= last) return stop();
   const fresh = S.divAt[S.i + 1] && !S.seen.has(S.i + 1);
-  go(S.i + 1);
+  go(S.i + 1, true);
   if (fresh || S.i >= last) return stop();
   S.timer = setTimeout(tick, +$('#speed').value);
 }
@@ -1510,7 +1740,7 @@ function play() {
 }
 
 function setPhase(p) {
-  S.phase = p; stop(); closePicker();
+  S.phase = p; stop(); closePicker(); clearFx();
   $('#predict').hidden = p !== 'predict';
   $('#run').hidden = p !== 'run';
   $('#app').classList.toggle('running', p === 'run');
@@ -1527,7 +1757,8 @@ function renderExerciseHead() {
 }
 function load(idx) {
   const ex = EXERCISES[idx], sim = simulate(ex), v = validate(ex, sim);
-  Object.assign(S, { ex, sim, ids: v.ids, i: 0, items: [], divAt: {}, seen: new Set(), out: [], draw: (ex.predict.snapshots || []).map(() => ({ vals: {}, objs: [] })) });
+  Object.assign(S, { ex, sim, ids: v.ids, i: 0, watch: false, items: [], divAt: {}, seen: new Set(), out: [], draw: (ex.predict.snapshots || []).map(() => ({ vals: {}, objs: [] })) });
+  $('#rboard')._geo = {};
   const box = $('#errs');
   box.hidden = !v.errs.length;
   box.textContent = v.errs.length ? T('dataErr') + '\n' + v.errs.join('\n') : '';
@@ -1574,15 +1805,17 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 /* ---------- events ---------- */
 $('#exSel').addEventListener('change', e => load(+e.target.value));
 $('#go').addEventListener('click', startRun);
+$('#watch').addEventListener('click', startWatch);
 $('#bFirst').addEventListener('click', () => { stop(); go(0); });
 $('#bPrev').addEventListener('click', () => { stop(); go(S.i - 1); });
-$('#bNext').addEventListener('click', () => { stop(); go(S.i + 1); });
+$('#bNext').addEventListener('click', () => { stop(); go(S.i + 1, true); });
 $('#bPlay').addEventListener('click', play);
+$('#speed').addEventListener('change', setSpeed);
 $('#tl').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { stop(); go(+b.dataset.i); } });
 $('#again').addEventListener('click', () => { load(+$('#exSel').value); scrollTo({ top: 0, behavior: 'smooth' }); });
 document.addEventListener('keydown', e => {
   if (S.phase !== 'run' || /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return;
-  if (e.key === 'ArrowRight') { stop(); go(S.i + 1); }
+  if (e.key === 'ArrowRight') { stop(); go(S.i + 1, true); }
   else if (e.key === 'ArrowLeft') { stop(); go(S.i - 1); }
   else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); play(); }
 });
@@ -1590,6 +1823,70 @@ const boardRO = new ResizeObserver(redraw);
 ['#pboard', '#rboard', '#mboard'].forEach(s => boardRO.observe($(s)));
 if (document.fonts) document.fonts.ready.then(redraw);
 
+/* ==================== SELF-TEST ====================
+   window.jxSelfTest(): for every exercise and language, simulate + validate, grade the correct answer
+   (everything must be right), trigger every hint (its divergence step must be exactly divergeAt)
+   and look for the long dash in every visible text. Returns the list of failures (empty when all is well). */
+window.jxSelfTest = function () {
+  const fails = [], saved = { ...S }, savedLang = lang, DASH = String.fromCharCode(0x2014);
+  const walk = (v, path) => {
+    if (typeof v === 'string') { if (v.includes(DASH)) fails.push('Long dash in ' + path); }
+    else if (v && typeof v === 'object') for (const k of Object.keys(v)) walk(v[k], path + '.' + k);
+  };
+  walk(UI, 'UI'); walk(EXERCISES, 'EXERCISES');
+  if (document.body.innerText.includes(DASH)) fails.push('Long dash in the rendered page');
+  const conv = (ref, v) => ref ? (v == null ? null : 'm_' + v) : String(v);
+  try {
+    for (const ex of EXERCISES) for (const l of LANGS) {
+      lang = l;
+      const tag = 'Exercise ' + ex.number + ' [' + l + ']: ';
+      const sim = simulate(ex), v = validate(ex, sim);
+      v.errs.forEach(e => fails.push(tag + e));
+      if (v.errs.length) continue;
+      Object.assign(S, { ex, sim, ids: v.ids, watch: false });
+      const outOk = sim.prints.map(p => p.err ? 'NullPointerException' : p.text);
+      const drawOk = ex.predict.snapshots.map(cp => {
+        const st = sim.snaps[v.ids.get(cp.at)].st, vals = {};
+        for (const f of scaffold(st)) for (const c of f.cells) vals[c.key] = conv(c.ref, c.actual);
+        const objs = st.heap.map(o => ({ id: 'm_' + o.id, addr: o.addr, cls: o.cls, fields: o.fields.map(fl => ({ name: fl.name, type: fl.type, ref: fl.ref })) }));
+        for (const o of st.heap) for (const fl of o.fields) vals['m_' + o.id + '.' + fl.name] = conv(fl.ref, fl.value);
+        return { vals, objs };
+      });
+      const run = (out, draw) => { S.out = out; S.draw = draw; return evaluate(); };
+      const clone = () => structuredClone(drawOk);
+      run([...outOk], clone()).filter(it => !it.ok).forEach(it => fails.push(tag + 'correct answer graded wrong: ' + it.label));
+      (ex.predict.output.hints || []).forEach(h => [].concat(h.when).forEach(w => {
+        const out = [...outOk]; out[h.line] = w;
+        const it = run(out, clone()).filter(x => x.group === 'out')[h.line];
+        if (!it || it.ok || it.diverge !== v.ids.get(h.divergeAt)) fails.push(tag + 'output hint line ' + h.line + ' "' + w + '" diverges at ' + (it && it.diverge) + ', expected ' + h.divergeAt);
+      }));
+      ex.predict.snapshots.forEach((cp, ci) => (cp.hints || []).forEach(h => [].concat(h.when).forEach(w => {
+        const draws = clone(), D = draws[ci];
+        const extra = () => { const o = { id: 'm_extra', addr: '0001', cls: Object.keys(ex.classes)[0], fields: ex.classes[Object.keys(ex.classes)[0]].fields.map(f => ({ name: f.name, type: f.type, ref: !PRIMS.has(f.type) })) };
+          for (const f of o.fields) D.vals[o.id + '.' + f.name] = f.ref ? null : String(DEFAULTS[f.type]); D.objs.push(o); return o; };
+        const setRefWrong = key => { const other = D.objs.find(o => o.id !== D.vals[key]) || extra(); D.vals[key] = other.id; };
+        let mark = h.target;
+        if (h.target === 'heap.count') {
+          if (w === 'more') extra();
+          else { const gone = D.objs.pop().id; for (const k of Object.keys(D.vals)) { if (k.startsWith(gone + '.')) delete D.vals[k]; else if (D.vals[k] === gone) D.vals[k] = null; } }
+        } else {
+          const st = sim.snaps[v.ids.get(cp.at)].st, dot = h.target.indexOf('.');
+          const obj = st.heap.find(o => o.id === h.target.slice(0, dot));
+          const ref = obj ? obj.fields.find(f => f.name === h.target.slice(dot + 1)).ref : scaffold(st).flatMap(f => f.cells).find(c => c.key === h.target).ref;
+          if (obj) mark = 'm_' + h.target;
+          if (ref && w === 'wrong') setRefWrong(mark); else D.vals[mark] = ref && w === 'null' ? null : w;
+        }
+        const it = run([...outOk], draws).find(x => x.group === 'mem' && x.cp === ci && x.mark === mark);
+        if (!it || it.ok || it.diverge !== v.ids.get(h.divergeAt)) fails.push(tag + 'hint ' + h.target + ' "' + w + '" diverges at ' + (it ? sim.steps[it.diverge] && sim.steps[it.diverge].id : 'none') + ', expected ' + h.divergeAt);
+      })));
+    }
+  } catch (e) { fails.push('Self-test crashed: ' + e.message); }
+  lang = savedLang;
+  Object.assign(S, saved);
+  return fails;
+};
+
+setSpeed();
 applyStatic();
 load(0);
 }
