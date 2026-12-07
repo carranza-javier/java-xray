@@ -79,7 +79,7 @@ button,select,input{font:inherit;color:inherit}
 .ln.cur i{color:var(--hot)}
 .ln.snap{border-left-color:#7aa2ff;background:rgba(122,162,255,.14)}
 .ln.snap::after{content:attr(data-tag);position:absolute;right:10px;top:50%;transform:translateY(-50%);font:700 11px/1 Figtree,sans-serif;padding:4px 7px;border-radius:99px;background:#7aa2ff;color:#0b0d10}
-.tk{color:#ff9eb5;font-weight:600}.tp{color:#7cc4ff}.tn{color:#ffc479}.tt{color:#7ee0c3}.tc{color:#6c7482}
+.ts{color:#c3e88d}.tk{color:#ff9eb5;font-weight:600}.tp{color:#7cc4ff}.tn{color:#ffc479}.tt{color:#7ee0c3}.tc{color:#6c7482}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);gap:22px}.left{position:static}.code{max-height:none}.app.running .code{max-height:34vh}}
 </style>
 <main class="app" id="app">
@@ -137,12 +137,20 @@ input.v::placeholder{color:var(--mute);opacity:.7}
 .slot .dot{width:18px;height:18px;margin-top:-9px;right:-9px}
 .obj .dot{--fc:var(--ink)}
 .obj{position:relative;background:var(--card);border:1.5px solid var(--ink);border-radius:10px;margin-bottom:14px;box-shadow:var(--shadow)}
-.obj>header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 10px;border-bottom:1.5px solid var(--line);font:700 14px "JetBrains Mono",monospace;border-radius:9px 9px 0 0}
-.obj>header span{font:600 12px Figtree,sans-serif;color:var(--mute)}
+.obj>header{display:flex;justify-content:space-between;align-items:center;gap:2px 6px;padding:6px 10px;border-bottom:1.5px solid var(--line);font:700 14px "JetBrains Mono",monospace;border-radius:9px 9px 0 0}
+.obj>header span{font:600 12px Figtree,sans-serif;color:var(--mute);white-space:nowrap;margin-left:auto}
+.obj.pooled>header{flex-wrap:wrap}
 .obj.chg>header{background:var(--hot);color:var(--hotink)}.obj.chg>header span{color:var(--hotink)}
 .obj.orphan{border-style:dashed;opacity:.6;box-shadow:none;filter:grayscale(1)}
 .obj.orphaning{animation:orphanIn calc(.7s * var(--k)) ease-out}
 .obj.target{outline:3px solid var(--f0);outline-offset:3px}
+.str{display:flex;align-items:center;gap:4px}
+.str .q{font:700 18px "JetBrains Mono",monospace;color:var(--mute)}
+.v.sv{white-space:pre;padding-right:10px}
+input.v.sv{flex:1}
+.pool{font:700 11px/1 Figtree,sans-serif;font-style:normal;padding:3px 7px;margin-right:6px;border-radius:99px;background:var(--ink);color:var(--card);vertical-align:1px}
+.obj.pooled{border-width:2px;background-image:linear-gradient(color-mix(in srgb,var(--f0) 6%,transparent),transparent)}
+.obj.fresh.orphaning{animation:objIn calc(.45s * var(--k)) ease-out,orphanIn calc(.6s * var(--k)) ease-out calc(.45s * var(--k)) forwards}
 .orph{padding:6px 10px 0;font-size:13px;color:var(--bad);font-weight:700;line-height:1.35}
 .del{border:0;background:none;cursor:pointer;width:32px;height:28px;margin:-4px -6px -4px 0;border-radius:6px;font-size:18px;line-height:1;color:var(--mute)}
 .del:hover{background:var(--bg);color:var(--bad)}
@@ -286,7 +294,8 @@ const UI = {
     yourPred: 'Tus predicciones', score: 'Has acertado {0} de {1}', memPhoto: 'Foto de la memoria', memScore: ': {0} de {1} bien',
     allGood: 'Todo tu dibujo coincide con la memoria real.', memLater: 'Se corrige cuando la animación llegue a la línea {0}.',
     pending: 'Pendiente', good: 'Bien', fail: 'Fallo', yours: 'Tu respuesta: {0}', reality: 'Realidad: {0}. {1}', nothing: 'nada', again: 'Repetir el ejercicio',
-    lPrint: 'Línea {0} imprime', lCell: 'la celda {0} de {1}()', lField: 'el campo {0} del objeto @{1}', lCount: 'el número de objetos del heap', arrowTo: 'una flecha a tu objeto {0}',
+    lPrint: 'Línea {0} imprime', lCell: 'la celda {0} de {1}()', lField: 'el campo {0} del objeto @{1}', lText: 'el texto del objeto String @{0}',
+    poolTip: 'String pool: los literales con el mismo texto comparten este objeto. Nunca queda huérfano.', strPh: 'texto', textOf: 'Texto del objeto @{0}', lCount: 'el número de objetos del heap', arrowTo: 'una flecha a tu objeto {0}',
     gPrint: 'El programa imprime {0}. Revisa qué contienen las celdas que lee esta línea.',
     gChange: 'En este paso {0} pasa a contener {1}. Tú dibujaste {2}.', gCount: 'En este momento hay {0} objeto(s) en el heap; dibujaste {1}.',
     startExplain: 'El programa aún no ha empezado: la memoria está vacía. Pulsa Siguiente o Reproducir.', dataErr: 'Errores en los datos del ejercicio:'
@@ -311,7 +320,8 @@ const UI = {
     yourPred: 'Your predictions', score: 'You got {0} of {1} right', memPhoto: 'Memory snapshot', memScore: ': {0} of {1} right',
     allGood: 'Your whole drawing matches the real memory.', memLater: 'Checked when the animation reaches line {0}.',
     pending: 'Pending', good: 'Right', fail: 'Wrong', yours: 'Your answer: {0}', reality: 'Actually: {0}. {1}', nothing: 'nothing', again: 'Try the exercise again',
-    lPrint: 'Line {0} prints', lCell: 'the cell {0} in {1}()', lField: 'the field {0} of object @{1}', lCount: 'the number of objects on the heap', arrowTo: 'an arrow to your object {0}',
+    lPrint: 'Line {0} prints', lCell: 'the cell {0} in {1}()', lField: 'the field {0} of object @{1}', lText: 'the text of String object @{0}',
+    poolTip: 'String pool: literals with the same text share this object. It is never orphaned.', strPh: 'text', textOf: 'Text of object @{0}', lCount: 'the number of objects on the heap', arrowTo: 'an arrow to your object {0}',
     gPrint: 'The program prints {0}. Check what the cells read by this line contain.',
     gChange: 'At this step {0} becomes {1}. You drew {2}.', gCount: 'Right now there are {0} object(s) on the heap; you drew {1}.',
     startExplain: 'The program hasn’t started yet: memory is empty. Press Next or Play.', dataErr: 'Errors in the exercise data:'
@@ -332,6 +342,13 @@ const nm = id => { const m = S.ex && S.ex.names && S.ex.names[lang]; return (m &
    - steps: ordered; ops = call | return | new | declare | set | setField | print.
      "=" is always a copy: values come from `value` (literal) or `from` (another cell's content).
      set / declare / setField / print accept `reads: ['cell', ...]` for computed values ("y = y + 1": value 6, reads ['y']).
+     Strings: classes: { String: { fields: [{ name: 'text', type: 'text' }] } }.
+       literal  { id, addr, text }            a String literal: one pool object per text, created the first time only
+                                              (a later literal with the same text just uses that object's id as a value).
+       new      { cls: 'String', text }       new String("..."): always a new object outside the pool.
+       strcall  { via, method, id, addr }     s.toUpperCase() / trim() / toLowerCase(): a new object outside the pool;
+                                              String is immutable, the object of `via` never changes.
+     Pool objects are never marked as orphans. A result that no = stores is orphaned at once.
    - names: { en: { Persona: 'Person', ... } }: identifiers as shown in each language (code, board, labels).
      Steps, ops and hint targets always use the canonical (Spanish) identifiers.
    - predict.output.hints: per println line, what a wrong guess means and where it diverges.
@@ -1025,11 +1042,351 @@ const EXERCISES = [{
       ]
     }]
   }
+}, {
+  id: 'new-string',
+  number: 7,
+  title: { es: 'new String y ==', en: 'new String and ==' },
+  summary: { es: 'Dos new String con el mismo texto y una tercera variable que copia la primera. ¿Qué dicen == y equals?',
+             en: 'Two new String with the same text and a third variable that copies the first. What do == and equals say?' },
+  classes: { String: { fields: [{ name: 'text', type: 'text' }] } },
+  names: { en: {} },
+  code: [
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        String s1 = new String("hola");',
+    '        String s2 = new String("hola");',
+    '        String s3 = s1;',
+    '        System.out.println(s1 == s2);',
+    '        System.out.println(s1 == s3);',
+    '        System.out.println(s1.equals(s2));',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 2, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'lit-hola', line: 3, ops: [{ op: 'literal', id: 'o1', addr: '5530', text: 'hola' }],
+      explain: { es: 'Antes de nada, el literal "hola". Los literales viven en el String pool, una zona del heap donde cada texto está una sola vez. "hola" aún no estaba, así que se crea su objeto en @5530.',
+                 en: 'First of all, the literal "hola". Literals live in the String pool, an area of the heap where each text appears only once. "hola" was not there yet, so its object is created at @5530.' },
+      rule: { es: 'Todos los literales con el mismo texto comparten un único objeto del pool.', en: 'All literals with the same text share a single pool object.' } },
+    { id: 'new-s1', line: 3, ops: [{ op: 'new', id: 'o2', addr: '1847', cls: 'String', text: 'hola' }],
+      explain: { es: 'new String("hola") crea un objeto nuevo, fuera del pool, en @1847, con una copia del texto "hola".',
+                 en: 'new String("hola") creates a new object, outside the pool, at @1847, with a copy of the text "hola".' },
+      rule: { es: 'new String(...) crea siempre un objeto nuevo fuera del pool.', en: 'new String(...) always creates a new object outside the pool.' } },
+    { id: 'decl-s1', line: 3, ops: [{ op: 'declare', name: 's1', type: 'String', value: 'o2' }],
+      explain: { es: 'Después, el = copia la dirección @1847 en la celda nueva s1. El = no crea nada: el objeto ya lo creó new.',
+                 en: 'Then the = copies the address @1847 into the new cell s1. The = creates nothing: new already created the object.' },
+      rule: { es: 'Quien crea un objeto es new o un método. El = solo copia un valor (aquí, una dirección) en una celda.', en: 'Objects are created by new or by a method. The = only copies a value (here, an address) into a cell.' } },
+    { id: 'new-s2', line: 4, ops: [{ op: 'new', id: 'o3', addr: '6203', cls: 'String', text: 'hola' }],
+      explain: { es: 'El literal "hola" ya está en el pool, así que no se crea otro. new String("hola") crea otro objeto nuevo, en @6203: tiene el mismo texto que el de @1847, pero es un objeto distinto.',
+                 en: 'The literal "hola" is already in the pool, so no other one is created. new String("hola") creates another new object at @6203: it has the same text as the one at @1847, but it is a different object.' },
+      rule: { es: 'new String(...) crea siempre un objeto nuevo fuera del pool.', en: 'new String(...) always creates a new object outside the pool.' } },
+    { id: 'decl-s2', line: 4, ops: [{ op: 'declare', name: 's2', type: 'String', value: 'o3' }],
+      explain: { es: 'El = copia la dirección @6203 en la celda nueva s2. s1 y s2 hacen referencia a objetos distintos.',
+                 en: 'The = copies the address @6203 into the new cell s2. s1 and s2 refer to different objects.' } },
+    { id: 'decl-s3', line: 5, ops: [{ op: 'declare', name: 's3', type: 'String', from: 's1' }],
+      explain: { es: 'String s3 = s1 copia en la celda nueva s3 lo que contiene s1: la dirección @1847. No se crea ningún objeto: s1 y s3 hacen referencia al mismo.',
+                 en: 'String s3 = s1 copies what s1 contains into the new cell s3: the address @1847. No object is created: s1 and s3 refer to the same one.' },
+      rule: { es: 'El = copia el contenido de una celda en otra. Si es una dirección, copia la dirección, no el objeto.', en: 'The = copies the content of one cell into another. If it is an address, it copies the address, not the object.' } },
+    { id: 'print-12', line: 6, ops: [{ op: 'print', text: 'false', reads: ['s1', 's2'] }],
+      explain: { es: 's1 == s2 compara el contenido de las celdas s1 y s2: @1847 y @6203. Son direcciones distintas, así que se imprime false, aunque los dos objetos digan "hola".',
+                 en: 's1 == s2 compares the content of the cells s1 and s2: @1847 and @6203. They are different addresses, so false is printed, even though both objects say "hola".' },
+      rule: { es: '== compara el contenido de las celdas (direcciones), no los textos.', en: '== compares the content of the cells (addresses), not the texts.' } },
+    { id: 'print-13', line: 7, ops: [{ op: 'print', text: 'true', reads: ['s1', 's3'] }],
+      explain: { es: 's1 == s3 compara @1847 con @1847: la misma dirección. Se imprime true.', en: 's1 == s3 compares @1847 with @1847: the same address. true is printed.' } },
+    { id: 'print-eq', line: 8, ops: [{ op: 'print', text: 'true', reads: ['s1', 's2'] }],
+      explain: { es: 's1.equals(s2) es una llamada a un método: sigue la flecha de s1 hasta su objeto y compara su texto con el del objeto de s2. Los dos dicen "hola": se imprime true.',
+                 en: 's1.equals(s2) is a method call: it follows s1’s arrow to its object and compares its text with the text of s2’s object. Both say "hola": true is printed.' },
+      rule: { es: 'equals es una llamada a un método: va al objeto y compara el contenido.', en: 'equals is a method call: it goes to the object and compares the content.' } },
+    { id: 'ret-main', line: 9, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Los objetos @1847 y @6203 quedan huérfanos. El de @5530 está en el pool: no se marca como huérfano.',
+                 en: 'main ends and its frame is destroyed. The objects @1847 and @6203 are orphaned. The one at @5530 is in the pool: it is not marked as orphaned.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano, salvo los del String pool.', en: 'An object that no cell can reach is orphaned, except those in the String pool.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'true', divergeAt: 'print-12',
+        why: { es: '== no compara textos: compara el contenido de las celdas s1 y s2, que son direcciones (@1847 y @6203). Son distintas, así que da false. Para comparar el texto se usa equals.',
+               en: '== does not compare texts: it compares the content of the cells s1 and s2, which are addresses (@1847 and @6203). They differ, so it is false. To compare the text you use equals.' } },
+      { line: 1, when: 'false', divergeAt: 'decl-s3',
+        why: { es: 's3 recibió una copia de la dirección de s1. Las dos celdas contienen @1847, así que s1 == s3 es true.',
+               en: 's3 got a copy of s1’s address. Both cells contain @1847, so s1 == s3 is true.' } },
+      { line: 2, when: 'false', divergeAt: 'print-eq',
+        why: { es: 'equals va a los objetos y compara su texto, no sus direcciones. Los dos dicen "hola": true.',
+               en: 'equals goes to the objects and compares their text, not their addresses. Both say "hola": true.' } }
+    ] },
+    snapshots: [{
+      at: 'decl-s3',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 5 (String s3 = s1)', en: 'Draw memory right after line 5 (String s3 = s1)' },
+      hints: [
+        { target: 'heap.count', when: 'less', divergeAt: 'lit-hola',
+          why: { es: 'Hay tres objetos: el literal "hola" vive en el pool, y cada new String crea además un objeto nuevo con su propia copia del texto.',
+                 en: 'There are three objects: the literal "hola" lives in the pool, and each new String also creates a new object with its own copy of the text.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'decl-s3',
+          why: { es: 'String s3 = s1 copia la dirección de s1, no el objeto. En esa línea no hay ningún new: no se crea nada.',
+                 en: 'String s3 = s1 copies s1’s address, not the object. There is no new on that line: nothing is created.' } },
+        { target: 'main.s1', when: 'wrong', divergeAt: 'new-s1',
+          why: { es: 'new String("hola") crea un objeto nuevo fuera del pool, en @1847, y s1 contiene su dirección.',
+                 en: 'new String("hola") creates a new object outside the pool, at @1847, and s1 contains its address.' } },
+        { target: 'main.s2', when: 'wrong', divergeAt: 'new-s2',
+          why: { es: 'Aunque el texto sea el mismo, new String crea otro objeto. s2 contiene su dirección, @6203, no la del objeto de s1.',
+                 en: 'Even if the text is the same, new String creates another object. s2 contains its address, @6203, not that of s1’s object.' } },
+        { target: 'main.s3', when: 'wrong', divergeAt: 'decl-s3',
+          why: { es: 's3 recibe una copia de lo que contiene s1: @1847. s3 hace referencia al mismo objeto que s1.',
+                 en: 's3 gets a copy of what s1 contains: @1847. s3 refers to the same object as s1.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'string-pool',
+  number: 8,
+  title: { es: 'Literales y String pool', en: 'Literals and the String pool' },
+  summary: { es: 'Dos literales iguales y un new String con el mismo texto. ¿Cuántos objetos hay y qué compara ==?',
+             en: 'Two equal literals and a new String with the same text. How many objects are there and what does == compare?' },
+  classes: { String: { fields: [{ name: 'text', type: 'text' }] } },
+  names: { en: {} },
+  code: [
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        String a = "hola";',
+    '        String b = "hola";',
+    '        String c = new String("hola");',
+    '        System.out.println(a == b);',
+    '        System.out.println(a == c);',
+    '        System.out.println(a.equals(c));',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 2, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'lit-hola', line: 3, ops: [{ op: 'literal', id: 'o1', addr: '2916', text: 'hola' }],
+      explain: { es: 'El literal "hola" vive en el String pool. Aún no estaba, así que se crea su objeto en @2916.',
+                 en: 'The literal "hola" lives in the String pool. It was not there yet, so its object is created at @2916.' },
+      rule: { es: 'Todos los literales con el mismo texto comparten un único objeto del pool.', en: 'All literals with the same text share a single pool object.' } },
+    { id: 'decl-a', line: 3, ops: [{ op: 'declare', name: 'a', type: 'String', value: 'o1' }],
+      explain: { es: 'El = copia la dirección @2916 en la celda nueva a, que ahora hace referencia al objeto del pool.',
+                 en: 'The = copies the address @2916 into the new cell a, which now refers to the pool object.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'decl-b', line: 4, ops: [{ op: 'declare', name: 'b', type: 'String', value: 'o1' }],
+      explain: { es: 'El literal "hola" ya está en el pool: no se crea ningún objeto. El = copia en b la misma dirección, @2916. a y b hacen referencia al mismo objeto.',
+                 en: 'The literal "hola" is already in the pool: no object is created. The = copies the same address, @2916, into b. a and b refer to the same object.' },
+      rule: { es: 'Todos los literales con el mismo texto comparten un único objeto del pool.', en: 'All literals with the same text share a single pool object.' } },
+    { id: 'new-c', line: 5, ops: [{ op: 'new', id: 'o2', addr: '7408', cls: 'String', text: 'hola' }],
+      explain: { es: 'new String("hola") usa el literal del pool como modelo, pero crea un objeto nuevo fuera del pool, en @7408, con su propia copia del texto.',
+                 en: 'new String("hola") uses the pool literal as a model, but creates a new object outside the pool, at @7408, with its own copy of the text.' },
+      rule: { es: 'new String(...) crea siempre un objeto nuevo fuera del pool.', en: 'new String(...) always creates a new object outside the pool.' } },
+    { id: 'decl-c', line: 5, ops: [{ op: 'declare', name: 'c', type: 'String', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @7408 en la celda nueva c. El objeto lo creó new; el = solo copia su dirección.',
+                 en: 'The = copies the address @7408 into the new cell c. new created the object; the = only copies its address.' },
+      rule: { es: 'Quien crea un objeto es new o un método. El = solo copia un valor (aquí, una dirección) en una celda.', en: 'Objects are created by new or by a method. The = only copies a value (here, an address) into a cell.' } },
+    { id: 'print-ab', line: 6, ops: [{ op: 'print', text: 'true', reads: ['a', 'b'] }],
+      explain: { es: 'a == b compara el contenido de las celdas a y b: @2916 y @2916. Es la misma dirección, así que se imprime true.',
+                 en: 'a == b compares the content of the cells a and b: @2916 and @2916. It is the same address, so true is printed.' },
+      rule: { es: '== compara el contenido de las celdas (direcciones), no los textos.', en: '== compares the content of the cells (addresses), not the texts.' } },
+    { id: 'print-ac', line: 7, ops: [{ op: 'print', text: 'false', reads: ['a', 'c'] }],
+      explain: { es: 'a == c compara @2916 con @7408: direcciones distintas. Se imprime false, aunque los dos textos sean "hola".',
+                 en: 'a == c compares @2916 with @7408: different addresses. false is printed, even though both texts are "hola".' } },
+    { id: 'print-eq', line: 8, ops: [{ op: 'print', text: 'true', reads: ['a', 'c'] }],
+      explain: { es: 'a.equals(c) es una llamada a un método: va al objeto de a y compara su texto con el del objeto de c. Los dos dicen "hola": true.',
+                 en: 'a.equals(c) is a method call: it goes to a’s object and compares its text with the text of c’s object. Both say "hola": true.' },
+      rule: { es: 'equals es una llamada a un método: va al objeto y compara el contenido.', en: 'equals is a method call: it goes to the object and compares the content.' } },
+    { id: 'ret-main', line: 9, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. El objeto @7408 queda huérfano. El de @2916 está en el pool y no se marca como huérfano.',
+                 en: 'main ends and its frame is destroyed. The object @7408 is orphaned. The one at @2916 is in the pool and is not marked as orphaned.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano, salvo los del String pool.', en: 'An object that no cell can reach is orphaned, except those in the String pool.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'false', divergeAt: 'decl-b',
+        why: { es: 'Dos literales iguales no son dos objetos: a y b contienen la misma dirección (@2916), la del objeto "hola" del pool. Por eso a == b es true.',
+               en: 'Two equal literals are not two objects: a and b contain the same address (@2916), that of the pool object "hola". That is why a == b is true.' } },
+      { line: 1, when: 'true', divergeAt: 'print-ac',
+        why: { es: '== compara direcciones, no textos: @2916 y @7408 son distintas. Que el texto coincida no cuenta para ==.',
+               en: '== compares addresses, not texts: @2916 and @7408 differ. Matching text does not count for ==.' } },
+      { line: 2, when: 'false', divergeAt: 'print-eq',
+        why: { es: 'equals va a los objetos y compara su texto. Los dos dicen "hola": true.',
+               en: 'equals goes to the objects and compares their text. Both say "hola": true.' } }
+    ] },
+    snapshots: [{
+      at: 'decl-c',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 5 (String c = new String("hola"))', en: 'Draw memory right after line 5 (String c = new String("hola"))' },
+      hints: [
+        { target: 'heap.count', when: 'more', divergeAt: 'decl-b',
+          why: { es: 'Dos literales iguales no son dos objetos distintos: todos los literales "hola" comparten el objeto del pool @2916.',
+                 en: 'Two equal literals are not two different objects: every "hola" literal shares the pool object @2916.' } },
+        { target: 'main.b', when: 'wrong', divergeAt: 'decl-b',
+          why: { es: 'El literal "hola" ya estaba en el pool: b recibe la misma dirección que a, @2916.',
+                 en: 'The literal "hola" was already in the pool: b gets the same address as a, @2916.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-c',
+          why: { es: 'new String siempre crea un objeto nuevo fuera del pool, aunque su texto ya exista. Hay dos objetos.',
+                 en: 'new String always creates a new object outside the pool, even if its text already exists. There are two objects.' } },
+        { target: 'main.c', when: 'wrong', divergeAt: 'new-c',
+          why: { es: 'new String("hola") crea un objeto nuevo: c contiene su dirección, @7408, no la del objeto del pool.',
+                 en: 'new String("hola") creates a new object: c contains its address, @7408, not that of the pool object.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'to-upper-case',
+  number: 9,
+  title: { es: 'toUpperCase no cambia el String', en: 'toUpperCase does not change the String' },
+  summary: { es: 'Llamamos a toUpperCase dos veces: una sin guardar el resultado y otra guardándolo. ¿Qué imprime s?',
+             en: 'We call toUpperCase twice: once without keeping the result and once keeping it. What does s print?' },
+  classes: { String: { fields: [{ name: 'text', type: 'text' }] } },
+  names: { en: {} },
+  code: [
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        String s = "hola";',
+    '        s.toUpperCase();',
+    '        System.out.println(s);',
+    '        String t = s.toUpperCase();',
+    '        System.out.println(t);',
+    '        System.out.println(s);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 2, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'lit-hola', line: 3, ops: [{ op: 'literal', id: 'o1', addr: '4402', text: 'hola' }],
+      explain: { es: 'El literal "hola" se crea en el String pool, en @4402.', en: 'The literal "hola" is created in the String pool, at @4402.' },
+      rule: { es: 'Todos los literales con el mismo texto comparten un único objeto del pool.', en: 'All literals with the same text share a single pool object.' } },
+    { id: 'decl-s', line: 3, ops: [{ op: 'declare', name: 's', type: 'String', value: 'o1' }],
+      explain: { es: 'El = copia la dirección @4402 en la celda nueva s.', en: 'The = copies the address @4402 into the new cell s.' } },
+    { id: 'up-1', line: 4, ops: [{ op: 'strcall', via: 's', method: 'toUpperCase', id: 'o2', addr: '8815' }],
+      explain: { es: 's.toUpperCase() es una llamada a un método: va al objeto de s, lee "hola" y crea un objeto nuevo, en @8815, con "HOLA". El objeto de s no cambia. El resultado no se guarda en ninguna celda, así que el objeto nuevo queda huérfano al instante.',
+                 en: 's.toUpperCase() is a method call: it goes to s’s object, reads "hola" and creates a new object, at @8815, with "HOLA". s’s object does not change. The result is not stored in any cell, so the new object is orphaned at once.' },
+      rule: { es: 'String es inmutable: ningún método modifica el objeto. Los métodos de String crean un objeto nuevo.', en: 'String is immutable: no method changes the object. String methods create a new object.' } },
+    { id: 'print-s1', line: 5, ops: [{ op: 'print', text: 'hola', reads: ['s'] }],
+      explain: { es: 'Se lee s: sigue conteniendo @4402. Se sigue la flecha y se imprime su texto: hola.', en: 's is read: it still contains @4402. The arrow is followed and its text is printed: hola.' } },
+    { id: 'up-2', line: 6, ops: [{ op: 'strcall', via: 's', method: 'toUpperCase', id: 'o3', addr: '3067' }],
+      explain: { es: 'Otra llamada a s.toUpperCase(): crea otro objeto nuevo, en @3067, también con "HOLA". No reutiliza el de antes: los métodos de String crean siempre un objeto nuevo fuera del pool.',
+                 en: 'Another call to s.toUpperCase(): it creates another new object, at @3067, also with "HOLA". It does not reuse the previous one: String methods always create a new object outside the pool.' },
+      rule: { es: 'Quien crea un objeto es new o un método.', en: 'Objects are created by new or by a method.' } },
+    { id: 'decl-t', line: 6, ops: [{ op: 'declare', name: 't', type: 'String', value: 'o3' }],
+      explain: { es: 'Ahora sí hay un =: copia la dirección @3067 en la celda nueva t. El = no crea el objeto, solo guarda su dirección.',
+                 en: 'Now there is an =: it copies the address @3067 into the new cell t. The = does not create the object, it only stores its address.' },
+      rule: { es: 'Quien crea un objeto es new o un método. El = solo copia un valor (aquí, una dirección) en una celda.', en: 'Objects are created by new or by a method. The = only copies a value (here, an address) into a cell.' } },
+    { id: 'print-t', line: 7, ops: [{ op: 'print', text: 'HOLA', reads: ['t'] }],
+      explain: { es: 'Se lee t (@3067), se sigue la flecha y se imprime HOLA.', en: 't is read (@3067), the arrow is followed and HOLA is printed.' } },
+    { id: 'print-s2', line: 8, ops: [{ op: 'print', text: 'hola', reads: ['s'] }],
+      explain: { es: 's sigue conteniendo @4402, y ese objeto sigue diciendo "hola": nadie lo ha modificado. Se imprime hola.',
+                 en: 's still contains @4402, and that object still says "hola": nobody has changed it. hola is printed.' },
+      rule: { es: 'String es inmutable: ningún método modifica el objeto.', en: 'String is immutable: no method changes the object.' } },
+    { id: 'ret-main', line: 9, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. El objeto @3067 también queda huérfano. El de @4402 está en el pool y no se marca como huérfano.',
+                 en: 'main ends and its frame is destroyed. The object @3067 is orphaned too. The one at @4402 is in the pool and is not marked as orphaned.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano, salvo los del String pool.', en: 'An object that no cell can reach is orphaned, except those in the String pool.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'HOLA', divergeAt: 'up-1',
+        why: { es: 's.toUpperCase() no modifica el objeto de s: String es inmutable. Crea un objeto nuevo con "HOLA", y como su dirección no se guarda en ninguna celda, nadie lo usa. s sigue haciendo referencia a "hola".',
+               en: 's.toUpperCase() does not change s’s object: String is immutable. It creates a new object with "HOLA", and since its address is not stored in any cell, nobody uses it. s still refers to "hola".' } },
+      { line: 1, when: 'hola', divergeAt: 'decl-t',
+        why: { es: 't contiene la dirección del objeto nuevo que creó toUpperCase (@3067), cuyo texto es "HOLA".',
+               en: 't contains the address of the new object toUpperCase created (@3067), whose text is "HOLA".' } },
+      { line: 2, when: 'HOLA', divergeAt: 'up-2',
+        why: { es: 'String t = s.toUpperCase() crea un objeto nuevo y guarda su dirección en t. El objeto de s no cambia: sigue diciendo "hola".',
+               en: 'String t = s.toUpperCase() creates a new object and stores its address in t. s’s object does not change: it still says "hola".' } }
+    ] },
+    snapshots: [{
+      at: 'decl-t',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 6 (String t = s.toUpperCase())', en: 'Draw memory right after line 6 (String t = s.toUpperCase())' },
+      hints: [
+        { target: 'o1.text', when: 'HOLA', divergeAt: 'up-1',
+          why: { es: 'toUpperCase no modifica el objeto: String es inmutable. Crea uno nuevo con "HOLA", y el objeto de s sigue diciendo "hola".',
+                 en: 'toUpperCase does not change the object: String is immutable. It creates a new one with "HOLA", and s’s object still says "hola".' } },
+        { target: 'main.s', when: 'wrong', divergeAt: 'up-1',
+          why: { es: 'La celda s no cambia en ningún momento: solo cambia lo que está a la izquierda de un =, y la línea 4 no tiene ningún =. s sigue conteniendo @4402.',
+                 en: 'The cell s never changes: only what is left of an = changes, and line 4 has no =. s still contains @4402.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'up-1',
+          why: { es: 'El objeto lo crea el método, no el =: s.toUpperCase() crea "HOLA" aunque ningún = guarde su dirección. Ese objeto queda huérfano, pero sigue en el heap hasta que pase el GC. Hay tres objetos.',
+                 en: 'The method creates the object, not the =: s.toUpperCase() creates "HOLA" even though no = stores its address. That object is orphaned, but it stays on the heap until the GC runs. There are three objects.' } },
+        { target: 'main.t', when: 'wrong', divergeAt: 'decl-t',
+          why: { es: 't recibe la dirección del objeto que acaba de crear toUpperCase (@3067), no la de s ni la del primer "HOLA".',
+                 en: 't gets the address of the object toUpperCase has just created (@3067), not s’s address nor that of the first "HOLA".' } }
+      ]
+    }]
+  }
+}, {
+  id: 'trim',
+  number: 10,
+  title: { es: 'nombre = nombre.trim()', en: 'name = name.trim()' },
+  summary: { es: 'Quitamos los espacios de un String y guardamos el resultado en la misma variable. ¿Qué le pasa al objeto original?',
+             en: 'We remove the spaces from a String and store the result in the same variable. What happens to the original object?' },
+  classes: { String: { fields: [{ name: 'text', type: 'text' }] } },
+  names: { en: { nombre: 'name' } },
+  code: [
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        String nombre = " Javi ";',
+    '        nombre = nombre.trim();',
+    '        System.out.println(nombre);',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 2, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'lit', line: 3, ops: [{ op: 'literal', id: 'o1', addr: '6650', text: ' Javi ' }],
+      explain: { es: 'El literal " Javi " (con un espacio delante y otro detrás) se crea en el String pool, en @6650.',
+                 en: 'The literal " Javi " (with a space before and another after) is created in the String pool, at @6650.' },
+      rule: { es: 'Todos los literales con el mismo texto comparten un único objeto del pool.', en: 'All literals with the same text share a single pool object.' } },
+    { id: 'decl-nombre', line: 3, ops: [{ op: 'declare', name: 'nombre', type: 'String', value: 'o1' }],
+      explain: { es: 'El = copia la dirección @6650 en la celda nueva nombre.', en: 'The = copies the address @6650 into the new cell name.' } },
+    { id: 'trim', line: 4, ops: [{ op: 'strcall', via: 'nombre', method: 'trim', id: 'o2', addr: '1294' }],
+      explain: { es: 'Primero se evalúa la derecha del =: nombre.trim() va al objeto @6650, lee " Javi " y crea un objeto nuevo, en @1294, con el texto sin espacios: "Javi". El objeto original no cambia.',
+                 en: 'First the right side of the = is evaluated: name.trim() goes to the object @6650, reads " Javi " and creates a new object, at @1294, with the text without spaces: "Javi". The original object does not change.' },
+      rule: { es: 'String es inmutable: ningún método modifica el objeto. Los métodos de String crean un objeto nuevo.', en: 'String is immutable: no method changes the object. String methods create a new object.' } },
+    { id: 'set-nombre', line: 4, ops: [{ op: 'set', name: 'nombre', value: 'o2' }],
+      explain: { es: 'Después, el = copia la dirección @1294 en la celda nombre. Solo cambia la celda: el objeto " Javi " sigue intacto en el pool, aunque ya ninguna variable llegue a él.',
+                 en: 'Then the = copies the address @1294 into the cell name. Only the cell changes: the object " Javi " is still intact in the pool, even though no variable reaches it anymore.' },
+      rule: { es: 'Solo cambia lo que está a la izquierda del =. "nombre = x" cambia la celda nombre, no el objeto.', en: 'Only what is left of the = changes. "name = x" changes the cell name, not the object.' } },
+    { id: 'print', line: 5, ops: [{ op: 'print', text: 'Javi', reads: ['nombre'] }],
+      explain: { es: 'Se lee nombre (@1294), se sigue la flecha y se imprime Javi, sin espacios.', en: 'name is read (@1294), the arrow is followed and Javi is printed, without spaces.' } },
+    { id: 'ret-main', line: 6, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. El objeto @1294 queda huérfano. El de @6650 está en el pool y no se marca como huérfano.',
+                 en: 'main ends and its frame is destroyed. The object @1294 is orphaned. The one at @6650 is in the pool and is not marked as orphaned.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano, salvo los del String pool.', en: 'An object that no cell can reach is orphaned, except those in the String pool.' } }
+  ],
+  predict: {
+    output: { hints: [] },
+    snapshots: [{
+      at: 'set-nombre',
+      prompt: { es: 'Dibuja la memoria justo después de la línea 4 (nombre = nombre.trim())', en: 'Draw memory right after line 4 (name = name.trim())' },
+      hints: [
+        { target: 'o1.text', when: 'Javi', divergeAt: 'trim',
+          why: { es: 'trim no modifica el objeto " Javi ": String es inmutable. Crea un objeto nuevo con "Javi", y el = guarda en nombre su dirección.',
+                 en: 'trim does not change the object " Javi ": String is immutable. It creates a new object with "Javi", and the = stores its address in name.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'trim',
+          why: { es: 'trim crea un objeto nuevo; el original no se transforma ni desaparece. Sigue en el pool, aunque ya ninguna celda lo referencie. Hay dos objetos.',
+                 en: 'trim creates a new object; the original is neither transformed nor removed. It stays in the pool, even though no cell refers to it anymore. There are two objects.' } },
+        { target: 'main.nombre', when: 'wrong', divergeAt: 'set-nombre',
+          why: { es: 'El = de nombre = nombre.trim() copia en nombre la dirección del objeto nuevo, @1294.',
+                 en: 'The = in name = name.trim() copies the address of the new object, @1294, into name.' } }
+      ]
+    }]
+  }
 }];
 
 /* ==================== ENGINE ==================== */
 const PRIMS = new Set(['int', 'long', 'short', 'byte', 'char', 'boolean', 'double', 'float']);
-const DEFAULTS = { int: 0, long: 0, short: 0, byte: 0, char: "'\\u0000'", boolean: false, double: 0.0, float: 0.0 };
+const DEFAULTS = { int: 0, long: 0, short: 0, byte: 0, char: "'\\u0000'", boolean: false, double: 0.0, float: 0.0, text: '' };
+/* 'text' is the content of a String object (its only field): a value, shown in quotes */
+const isRef = type => !PRIMS.has(type) && type !== 'text';
+/* String methods: each one creates a new object outside the pool (String is immutable) */
+const STR_METHODS = { toUpperCase: t => t.toUpperCase(), toLowerCase: t => t.toLowerCase(), trim: t => t.trim() };
 const EMPTY = { frames: [], heap: [], out: [], exc: null, fid: 0 };
 const START = { id: '_start', line: null, ops: [], explain: null };
 const top = st => st.frames[st.frames.length - 1];
@@ -1054,33 +1411,56 @@ function copyFlow(st, f, op, dest, cell, flows) {
   if ('from' in op) flows.push({ from: keyOf(f, cellIn(f, op.from)), to: dest, label: showVal(st, cell.ref, cell.value) });
   else if (cell.ref && cell.value != null && !(op.reads || []).length) flows.push({ from: 'obj:' + cell.value, to: dest, label: showVal(st, true, cell.value) });
 }
+function newObject(ex, st, id, addr, clsName, text, pool) {
+  const cls = ex.classes[clsName];
+  if (!cls) throw new Error('unknown class ' + clsName);
+  if (st.heap.some(o => o.id === id)) throw new Error('duplicate object ' + id);
+  const o = { id, addr, cls: clsName,
+    fields: cls.fields.map(x => ({ name: x.name, type: x.type, ref: isRef(x.type), value: isRef(x.type) ? null : DEFAULTS[x.type] })) };
+  if (clsName === 'String') {
+    if (cls.fields.length !== 1 || cls.fields[0].type !== 'text') throw new Error('class String must have exactly one field of type text');
+    if (typeof text !== 'string') throw new Error('a String object needs its text');
+    o.fields[0].value = text;
+    o.pool = pool;
+  }
+  st.heap.push(o);
+  return o;
+}
 function applyOp(ex, st, op, reads, flows) {
   const f = top(st);
   switch (op.op) {
     case 'call': {
       const nf = { fid: ++st.fid, method: op.method, cells: [] };
       for (const p of op.params || []) {
-        const c = { name: p.name, type: p.type, ref: !PRIMS.has(p.type), value: readValue(f, p, reads) };
+        const c = { name: p.name, type: p.type, ref: isRef(p.type), value: readValue(f, p, reads) };
         nf.cells.push(c);
         copyFlow(st, f, p, keyOf(nf, c), c, flows);
       }
       st.frames.push(nf); break;
     }
     case 'return': if (!f) throw new Error('return without frame'); st.frames.pop(); break;
-    case 'new': {
-      const cls = ex.classes[op.cls];
-      if (!cls) throw new Error('unknown class ' + op.cls);
-      if (st.heap.some(o => o.id === op.id)) throw new Error('duplicate object ' + op.id);
-      st.heap.push({ id: op.id, addr: op.addr, cls: op.cls,
-        fields: cls.fields.map(x => ({ name: x.name, type: x.type, ref: !PRIMS.has(x.type), value: PRIMS.has(x.type) ? DEFAULTS[x.type] : null })) });
-      break;
+    case 'new': newObject(ex, st, op.id, op.addr, op.cls, op.text, false); break;
+    case 'literal': {
+      /* a String literal: the pool keeps one object per text, so a literal is created only the first time */
+      const same = st.heap.find(o => o.pool && o.fields[0].value === op.text);
+      if (same) throw new Error('literal "' + op.text + '" is already in the pool as ' + same.id + ': use that object instead');
+      newObject(ex, st, op.id, op.addr, 'String', op.text, true); break;
+    }
+    case 'strcall': {
+      /* s.method(): goes to the object, reads its text and creates a new String with the result */
+      const c = cellIn(f, op.via); reads.add(keyOf(f, c));
+      if (c.value == null) { st.exc = 'NullPointerException'; st.out.push({ text: 'Exception in thread "main" java.lang.NullPointerException', err: true }); break; }
+      const o = st.heap.find(o => o.id === c.value), fn = STR_METHODS[op.method];
+      if (!o || o.cls !== 'String') throw new Error(op.via + ' does not refer to a String');
+      if (!fn) throw new Error('unknown String method ' + op.method);
+      newObject(ex, st, op.id, op.addr, 'String', fn(o.fields[0].value), false); break;
     }
     case 'declare': {
       if (!f) throw new Error('declare without frame');
       if (f.cells.some(c => c.name === op.name)) throw new Error('duplicate cell ' + op.name);
       const v = ('from' in op || 'value' in op) ? readValue(f, op, reads) : undefined;
       markReads(f, op, reads);
-      const c = { name: op.name, type: op.type, ref: !PRIMS.has(op.type), value: v };
+      const c = { name: op.name, type: op.type, ref: isRef(op.type), value: v };
       f.cells.push(c);
       if (v !== undefined) copyFlow(st, f, op, keyOf(f, c), c, flows);
       break;
@@ -1164,13 +1544,17 @@ function validate(ex, sim) {
 
 /* ==================== EVALUATION ==================== */
 const norm = v => String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, '').replace(/^java\.lang\./, '');
+/* the text of a String object: exact, without the quotes the student may type */
+const unq = v => { const t = String(v == null ? '' : v); return /^".*"$/s.test(t) ? t.slice(1, -1) : t; };
+/* console lines: true / false / numbers are compared loosely, any other text exactly (hola is not HOLA) */
+const outEq = (g, exp) => /^(true|false|null|-?[\d.]+)$/i.test(exp.trim()) ? norm(g) === norm(exp) : String(g).trim() === exp.trim();
 const whenOk = (h, key) => h.when === '*' || [].concat(h.when).map(norm).includes(key);
 
 function evaluate() {
   const items = [], sim = S.sim;
   const hints = (S.ex.predict.output && S.ex.predict.output.hints) || [];
   sim.prints.forEach((p, k) => {
-    const g = S.out[k] || '', ok = p.err ? norm(g).includes('nullpointerexception') : norm(g) === norm(p.text);
+    const g = S.out[k] || '', ok = p.err ? norm(g).includes('nullpointerexception') : outEq(g, p.text);
     const it = { group: 'out', ok, reveal: p.step, label: T('lPrint', p.line), expected: p.text, given: g.trim() };
     if (!ok) {
       const h = hints.find(h => h.line === k && whenOk(h, norm(g)));
@@ -1184,11 +1568,11 @@ function evaluate() {
     const cells = scaffold(st).flatMap(f => f.cells.map(c => ({ ...c, fid: f.fid, method: f.method })));
     const D = S.draw[ci], A = st.heap, mine = D.objs;
     const refOk = (g, actual, map) => actual == null ? g === null : (g != null && map[g] === actual);
-    const valOk = (c, g, map) => c.ref ? refOk(g, c.actual, map) : (g !== undefined && norm(g) === norm(c.actual));
+    const valOk = (c, g, map) => c.ref ? refOk(g, c.actual, map) : c.type === 'text' ? (g !== undefined && unq(g) === c.actual) : (g !== undefined && norm(g) === norm(c.actual));
     const score = map => {
       let s = 0;
       for (const c of cells) if (valOk(c, D.vals[c.key], map)) s++;
-      for (const o of mine) { const a = A.find(x => x.id === map[o.id]); if (a) for (const fl of a.fields) if (valOk({ ref: fl.ref, actual: fl.value }, D.vals[o.id + '.' + fl.name], map)) s++; }
+      for (const o of mine) { const a = A.find(x => x.id === map[o.id]); if (a) for (const fl of a.fields) if (valOk({ ref: fl.ref, type: fl.type, actual: fl.value }, D.vals[o.id + '.' + fl.name], map)) s++; }
       return s;
     };
     let best = {}, bestS = -1;
@@ -1202,10 +1586,10 @@ function evaluate() {
       }
     })(0, new Set(), {});
     const addrMine = id => { const o = mine.find(o => o.id === id); return o ? '@' + o.addr : '?'; };
-    const showA = (ref, v) => ref ? (v == null ? 'null' : '@' + A.find(o => o.id === v).addr) : String(v);
-    const showG = (ref, g) => g === undefined || g === '' ? T('nothing') : ref ? (g === null ? 'null' : T('arrowTo', addrMine(g))) : String(g).trim();
-    const push = (target, mark, label, ref, actual, g, ok, lastFn) => {
-      const it = { group: 'mem', cp: ci, ok, reveal: idx, label, mark, expected: showA(ref, actual), given: showG(ref, g) };
+    const showA = (ref, v, type) => ref ? (v == null ? 'null' : '@' + A.find(o => o.id === v).addr) : type === 'text' ? '"' + v + '"' : String(v);
+    const showG = (ref, g, type) => g === undefined || g === '' ? T('nothing') : ref ? (g === null ? 'null' : T('arrowTo', addrMine(g))) : type === 'text' ? '"' + unq(g) + '"' : String(g).trim();
+    const push = (target, mark, label, ref, actual, g, ok, lastFn, type) => {
+      const it = { group: 'mem', cp: ci, ok, reveal: idx, label, mark, expected: showA(ref, actual, type), given: showG(ref, g, type) };
       if (!ok) {
         const key = ref ? (g === null ? 'null' : 'wrong') : norm(g);
         const h = (cp.hints || []).find(h => h.target === target && whenOk(h, key));
@@ -1221,7 +1605,7 @@ function evaluate() {
       if (!o) continue;
       for (const fl of a.fields) {
         const g = D.vals[o.id + '.' + fl.name];
-        push(a.id + '.' + fl.name, o.id + '.' + fl.name, T('lField', nm(fl.name), a.addr), fl.ref, fl.value, g, valOk({ ref: fl.ref, actual: fl.value }, g, best),
+        push(a.id + '.' + fl.name, o.id + '.' + fl.name, fl.type === 'text' ? T('lText', a.addr) : T('lField', nm(fl.name), a.addr), fl.ref, fl.value, g, valOk({ ref: fl.ref, type: fl.type, actual: fl.value }, g, best),
           () => lastChange(idx, s => { const x = s.heap.find(x => x.id === a.id); return x ? JSON.stringify(x.fields.find(y => y.name === fl.name).value) : '#'; }));
       }
     }
@@ -1248,13 +1632,14 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* tokenizer: works on the raw line, escapes every piece, translates identifiers with nm() */
 const KW = new Set(['class', 'public', 'private', 'protected', 'static', 'final', 'void', 'new', 'return', 'if', 'else', 'while', 'for', 'this', 'extends']);
 const PRIMKW = new Set(['int', 'boolean', 'long', 'short', 'byte', 'double', 'float', 'char', 'null', 'true', 'false']);
-const TOK = /(\/\/.*$)|\b([A-Za-z_]\w*)\b|\b(\d+)\b/g;
+const TOK = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b([A-Za-z_]\w*)\b|\b(\d+)\b/g;
 const span = (cls, s) => '<span class="' + cls + '">' + esc(s) + '</span>';
 const hl = line => {
   let html = '', at = 0;
-  line.replace(TOK, (m, c, id, n, pos) => {
+  line.replace(TOK, (m, c, str, id, n, pos) => {
     html += esc(line.slice(at, pos)); at = pos + m.length;
     if (c) html += span('tc', m);
+    else if (str) html += span('ts', m);
     else if (n) html += span('tn', m);
     else if (KW.has(id)) html += span('tk', m);
     else if (PRIMKW.has(id)) html += span('tp', m);
@@ -1307,6 +1692,15 @@ function valueHtml(c, m, mode, ci) {
   const t = c.value === undefined || c.value === '' ? '?' : c.value === null ? 'null' : String(c.value);
   return '<div class="' + cls + (c.value == null ? ' nul' : '') + '"' + k + '>' + esc(t) + '</div>';
 }
+/* a String object: its text in quotes (spaces kept); in the predict phase an input between quotes */
+const isStrObj = o => o.fields.length === 1 && o.fields[0].type === 'text';
+function strHtml(o, fl, m, mode) {
+  const bad = m.marks && m.marks.has(fl.key) ? ' bad' : '';
+  if (mode === 'edit')
+    return '<span class="q">"</span><input class="v sv' + bad + '" data-k="' + esc(fl.key) + '" value="' + esc(fl.value == null ? '' : fl.value) + '" placeholder="' + esc(T('strPh')) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(T('textOf', o.addr)) + '"><span class="q">"</span>';
+  const t = fl.value === undefined || fl.value === '' && mode === 'mine' ? '?' : '"' + fl.value + '"';
+  return '<div class="v sv' + (fl.chg ? ' chg' : '') + bad + '" data-k="' + esc(fl.key) + '">' + esc(t) + '</div>';
+}
 const cellHtml = (c, m, mode, ci) => '<div class="cell"><div class="cn">' + esc(nm(c.name)) + '<small>' + esc(nm(c.type)) + '</small></div>' + valueHtml(c, m, mode, ci) + '</div>';
 function boardHtml(m, mode) {
   const fr = [...(m.ghosts || []), ...[...m.frames].reverse()].map(f =>
@@ -1314,10 +1708,11 @@ function boardHtml(m, mode) {
     (f.ghost ? T('destroyed') : f.active ? T('active') : '') + '</span></header><div class="cells">' +
     (f.cells.length ? f.cells.map(c => cellHtml(f.ghost ? { ...c, dead: true, chg: false, read: false } : c, m, f.ghost ? 'run' : mode, f.depth % 4)).join('') : '<div class="empty">' + T('noCells') + '</div>') + '</div></div>').join('');
   const objs = m.objs.map(o =>
-    '<div class="obj' + (o.fresh && m.anim ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + (o.orphaning && m.anim ? ' orphaning' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + esc(nm(o.cls)) +
+    '<div class="obj' + (o.fresh && m.anim ? ' fresh' : '') + (o.chg ? ' chg' : '') + (o.orphan ? ' orphan' : '') + (o.orphaning && m.anim ? ' orphaning' : '') + (o.pool ? ' pooled' : '') + '" data-id="' + esc(o.id) + '"><header>@' + esc(o.addr) + '<span>' + (o.pool ? '<i class="pool" title="' + esc(T('poolTip')) + '">pool</i>' : '') + esc(nm(o.cls)) +
     (mode === 'edit' ? '</span><button class="del" type="button" data-del="' + esc(o.id) + '" aria-label="' + esc(T('delObj', o.addr)) + '">×</button>' : '</span>') + '</header>' +
     (o.orphan ? '<div class="orph">' + T('orphan') + '</div>' : '') +
-    '<div class="fields">' + o.fields.map(fl => cellHtml(fl, m, mode, 'k')).join('') + '</div></div>').join('');
+    (isStrObj(o) ? '<div class="fields"><div class="str">' + strHtml(o, o.fields[0], m, mode) + '</div></div></div>'
+      : '<div class="fields">' + o.fields.map(fl => cellHtml(fl, m, mode, 'k')).join('') + '</div></div>')).join('');
   const add = mode === 'edit' ? Object.keys(S.ex.classes).map(c => '<button class="add" type="button" data-add="' + esc(c) + '">' + esc(T('newObj', nm(c))) + '</button>').join('') : '';
   return '<svg aria-hidden="true"></svg><div class="zone sz"><div class="zh"><b>Stack</b><span>' + T('stackSub') + '</span></div>' + (fr || '<div class="empty">' + T('empty') + '</div>') +
     '</div><div class="zone hz' + (m.countBad ? ' bad' : '') + '"><div class="zh"><b>Heap</b><span>' + T('heapSub') + '</span></div>' + (objs || (mode === 'edit' ? '' : '<div class="empty">' + T('noObjs') + '</div>')) + add + '</div>';
@@ -1411,7 +1806,7 @@ function updateSubmit() {
 function newObj(cls) {
   const D = S.draw[0], taken = new Set(D.objs.map(o => o.addr));
   let addr; do { addr = String(1000 + Math.floor(Math.random() * 9000)); } while (taken.has(addr));
-  const o = { id: 's' + S.nextId++, addr, cls, fields: S.ex.classes[cls].fields.map(f => ({ name: f.name, type: f.type, ref: !PRIMS.has(f.type) })) };
+  const o = { id: 's' + S.nextId++, addr, cls, fields: S.ex.classes[cls].fields.map(f => ({ name: f.name, type: f.type, ref: isRef(f.type) })) };
   D.objs.push(o);
   return o;
 }
@@ -1516,7 +1911,8 @@ function runModel(i, anim) {
       .map(f => ({ title: f.method, depth: prev.frames.indexOf(f), ghost: true, cells: f.cells.map(c => ({ key: keyOf(f, c), name: c.name, type: c.type, ref: c.ref, value: c.value })) })),
     objs: st.heap.map(o => {
       const old = prev.heap.find(x => x.id === o.id);
-      return { id: o.id, addr: o.addr, cls: o.cls, fresh: !old, chg: !old, orphan: !live.has(o.id), orphaning: !!old && !live.has(o.id) && wasLive.has(o.id),
+      const orphan = !live.has(o.id) && !o.pool;
+      return { id: o.id, addr: o.addr, cls: o.cls, pool: !!o.pool, fresh: !old, chg: !old, orphan, orphaning: orphan && (!old || wasLive.has(o.id)),
         fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: fl.value, chg: !!old && old.fields.find(x => x.name === fl.name).value !== fl.value })) };
     }),
     addr: id => (all.find(o => o.id === id) || { addr: '????' }).addr
@@ -1862,9 +2258,14 @@ window.jxSelfTest = function () {
       }));
       ex.predict.snapshots.forEach((cp, ci) => (cp.hints || []).forEach(h => [].concat(h.when).forEach(w => {
         const draws = clone(), D = draws[ci];
-        const extra = () => { const o = { id: 'm_extra', addr: '0001', cls: Object.keys(ex.classes)[0], fields: ex.classes[Object.keys(ex.classes)[0]].fields.map(f => ({ name: f.name, type: f.type, ref: !PRIMS.has(f.type) })) };
+        const extra = () => { const o = { id: 'm_extra', addr: '0001', cls: Object.keys(ex.classes)[0], fields: ex.classes[Object.keys(ex.classes)[0]].fields.map(f => ({ name: f.name, type: f.type, ref: isRef(f.type) })) };
           for (const f of o.fields) D.vals[o.id + '.' + f.name] = f.ref ? null : String(DEFAULTS[f.type]); D.objs.push(o); return o; };
-        const setRefWrong = key => { const other = D.objs.find(o => o.id !== D.vals[key]) || extra(); D.vals[key] = other.id; };
+        /* the typical wrong arrow: to an object another cell already refers to; else any other object; else a new one */
+        const setRefWrong = key => {
+          const shared = Object.keys(D.vals).filter(k => k !== key && D.objs.some(o => o.id === D.vals[k]) && D.vals[k] !== D.vals[key]).map(k => D.vals[k]);
+          const other = shared.length ? D.objs.find(o => o.id === shared[0]) : D.objs.find(o => o.id !== D.vals[key]) || extra();
+          D.vals[key] = other.id;
+        };
         let mark = h.target;
         if (h.target === 'heap.count') {
           if (w === 'more') extra();
