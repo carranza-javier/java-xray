@@ -22,6 +22,12 @@ The animation makes the copies visible: when a step copies a value or an address
 4. **Three methods, three effects.** One method gets an `int`, another changes the object it receives and a third tries to replace it.
 5. **A method that changes its parameters.** An object and an `int` passed to a method that assigns `100`, changes a field and sets its parameter to `null`.
 6. **What `==` compares.** Two equal `int` values, two objects with the same content and two references to the same object.
+7. **new String and ==.** Two `new String("hola")` and a copied reference: `==` compares addresses, `equals` compares the text.
+8. **Literals and the String pool.** Two equal literals share one pool object, while `new String` always creates a new one.
+9. **toUpperCase does not change the String.** A call whose result is not stored creates an object that is orphaned at once, and `s` keeps its text.
+10. **name = name.trim().** `trim` creates a new object and the `=` only changes the cell; the original `" Javi "` stays untouched.
+
+Exercises 7 to 10 introduce `String`. String objects live on the heap and are shown with their address and their text in quotes. Literals live in the String pool, marked with a `pool` tag: all literals with the same text share a single object, and pool objects are never marked as orphans. `new String("...")` and String methods such as `toUpperCase` and `trim` always create a new object outside the pool.
 
 ## Rules the app teaches
 
@@ -31,13 +37,16 @@ The animation makes the copies visible: when a step copies a value or an address
 - Every method call creates a frame with new cells for its parameters, which receive copies. Java always passes by value.
 - `null` is a value that lives in a cell, never in an object.
 - An object that no cell can reach is orphaned and the garbage collector cleans it up.
-- `==` compares the content of two cells (values or addresses).
+- `==` compares the content of two cells (values or addresses), not the text of two Strings.
+- `equals` is a method call: it goes to the object and compares its content.
+- `String` is immutable: no method changes the object.
+- Objects are created by `new` or by a method. The `=` only copies a value (here, an address) into a cell.
 
 ## Project structure
 
 Everything lives in a single self-contained `index.html` (HTML, CSS and JavaScript, no build step, no backend). It works on mobile and desktop, in light and dark mode, in English and Spanish.
 
-Exercises are pure data. Each one defines its code, its execution steps as small memory operations (`call`, `return`, `new`, `declare`, `set`, `setField`, `print`), the snapshot the student must draw and optional hints for typical mistakes. The engine simulates the steps, derives every memory state, highlights what changed, detects orphans and grades the drawing structurally (the invented addresses don't matter, only which object each arrow reaches). Adding an exercise never requires touching the engine. Data errors are reported in the page on load.
+Exercises are pure data. Each one defines its code, its execution steps as small memory operations (`call`, `return`, `new`, `declare`, `set`, `setField`, `print`, and for Strings `literal` and `strcall`), the snapshot the student must draw and optional hints for typical mistakes. The engine simulates the steps, derives every memory state, highlights what changed, detects orphans and grades the drawing structurally (the invented addresses don't matter, only which object each arrow reaches). Adding an exercise never requires touching the engine. Data errors are reported in the page on load.
 
 Identifiers are translated too. Each exercise keeps a single version of its code and steps with canonical (Spanish) identifiers, plus a `names` map such as `{ en: { Persona: 'Person', edad: 'age' } }`. The code, the frames, cells, classes, fields and every label are shown in the current language, so the English version reads `Person p = new Person();` and the Spanish one `Persona p = new Persona();`.
 
@@ -77,6 +86,12 @@ La animación hace visibles las copias: cuando un paso copia un valor o una dire
 4. **Tres métodos, tres efectos.** Un método recibe un `int`, otro cambia el objeto que recibe y otro intenta sustituirlo.
 5. **Un método que cambia sus parámetros.** Un objeto y un `int` pasan a un método que asigna `100`, cambia un campo y pone su parámetro a `null`.
 6. **Qué compara `==`.** Dos `int` iguales, dos objetos con el mismo contenido y dos referencias al mismo objeto.
+7. **new String y ==.** Dos `new String("hola")` y una referencia copiada: `==` compara direcciones y `equals` compara el texto.
+8. **Literales y String pool.** Dos literales iguales comparten un único objeto del pool, mientras que `new String` siempre crea uno nuevo.
+9. **toUpperCase no cambia el String.** Una llamada cuyo resultado no se guarda crea un objeto que queda huérfano al instante, y `s` conserva su texto.
+10. **nombre = nombre.trim().** `trim` crea un objeto nuevo y el `=` solo cambia la celda; el `" Javi "` original no se toca.
+
+Los ejercicios 7 a 10 introducen `String`. Los objetos String viven en el heap y se muestran con su dirección y su texto entre comillas. Los literales viven en el String pool, marcados con la etiqueta `pool`: todos los literales con el mismo texto comparten un único objeto, y los objetos del pool nunca se marcan como huérfanos. `new String("...")` y los métodos de String como `toUpperCase` y `trim` crean siempre un objeto nuevo fuera del pool.
 
 ### Reglas que enseña la app
 
@@ -86,13 +101,16 @@ La animación hace visibles las copias: cuando un paso copia un valor o una dire
 - Cada llamada a un método crea un frame con celdas nuevas para sus parámetros, que reciben copias. Java pasa siempre por valor.
 - `null` es un valor que vive en una celda, nunca en un objeto.
 - Un objeto al que no llega ninguna celda queda huérfano y lo limpia el recolector de basura.
-- `==` compara el contenido de dos celdas (valores o direcciones).
+- `==` compara el contenido de dos celdas (valores o direcciones), no el texto de dos String.
+- `equals` es una llamada a un método: va al objeto y compara su contenido.
+- `String` es inmutable: ningún método modifica el objeto.
+- Quien crea un objeto es `new` o un método. El `=` solo copia un valor (aquí, una dirección) en una celda.
 
 ### Estructura del proyecto
 
 Todo está en un único `index.html` autocontenido (HTML, CSS y JavaScript, sin compilación ni backend). Funciona en móvil y escritorio, en modo claro y oscuro, en inglés y en español.
 
-Los ejercicios son solo datos. Cada uno define su código, sus pasos de ejecución como pequeñas operaciones de memoria (`call`, `return`, `new`, `declare`, `set`, `setField`, `print`), la foto de memoria que el alumno debe dibujar y pistas opcionales para los errores típicos. El motor simula los pasos, calcula cada estado de la memoria, resalta lo que cambia, detecta los huérfanos y corrige el dibujo por su estructura (las direcciones inventadas dan igual, solo cuenta a qué objeto llega cada flecha). Añadir un ejercicio nunca obliga a tocar el motor. Los errores en los datos se muestran en la página al cargar.
+Los ejercicios son solo datos. Cada uno define su código, sus pasos de ejecución como pequeñas operaciones de memoria (`call`, `return`, `new`, `declare`, `set`, `setField`, `print`, y para String `literal` y `strcall`), la foto de memoria que el alumno debe dibujar y pistas opcionales para los errores típicos. El motor simula los pasos, calcula cada estado de la memoria, resalta lo que cambia, detecta los huérfanos y corrige el dibujo por su estructura (las direcciones inventadas dan igual, solo cuenta a qué objeto llega cada flecha). Añadir un ejercicio nunca obliga a tocar el motor. Los errores en los datos se muestran en la página al cargar.
 
 Los identificadores también se traducen. Cada ejercicio tiene una sola versión de su código y sus pasos, con los identificadores canónicos en español, y un mapa `names` como `{ en: { Persona: 'Person', edad: 'age' } }`. El código, los frames, las celdas, las clases, los campos y todas las etiquetas se muestran en el idioma actual, así que la versión inglesa dice `Person p = new Person();` y la española `Persona p = new Persona();`.
 
