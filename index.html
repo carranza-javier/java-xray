@@ -79,7 +79,10 @@ button,select,input{font:inherit;color:inherit}
 .ln.cur i{color:var(--hot)}
 .ln.snap{border-left-color:#7aa2ff;background:rgba(122,162,255,.14)}
 .ln.snap::after{content:attr(data-tag);position:absolute;right:10px;top:50%;transform:translateY(-50%);font:700 11px/1 Figtree,sans-serif;padding:4px 7px;border-radius:99px;background:#7aa2ff;color:#0b0d10}
-.ts{color:#c3e88d}.tk{color:#ff9eb5;font-weight:600}.tp{color:#7cc4ff}.tn{color:#ffc479}.tt{color:#7ee0c3}.tc{color:#6c7482}
+.ts{color:#c3e88d}.libwrap{margin-top:12px;animation:frameIn calc(.3s * var(--k)) ease-out}
+.libtitle{font-size:13px;font-weight:700;color:var(--mute);margin:0 0 6px 2px}
+.code.lib{border:2px dashed #7aa2ff}
+.tk{color:#ff9eb5;font-weight:600}.tp{color:#7cc4ff}.tn{color:#ffc479}.tt{color:#7ee0c3}.tc{color:#6c7482}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr);gap:22px}.left{position:static}.code{max-height:none}.app.running .code{max-height:34vh}}
 </style>
 <main class="app" id="app">
@@ -88,6 +91,7 @@ button,select,input{font:inherit;color:inherit}
     <h2 id="exTitle"></h2>
     <p id="exSum"></p>
     <div class="code" id="code"></div>
+    <div class="libwrap" id="libWrap" hidden><div class="libtitle" id="libTitle"></div><div class="code lib" id="lib"></div></div>
   </section>
 
   <section class="right">
@@ -349,6 +353,10 @@ const nm = id => { const m = S.ex && S.ex.names && S.ex.names[lang]; return (m &
        strcall  { via, method, id, addr }     s.toUpperCase() / trim() / toLowerCase(): a new object outside the pool;
                                               String is immutable, the object of `via` never changes.
      Pool objects are never marked as orphans. A result that no = stores is orphaned at once.
+     Instance methods: call { method, this: 'p1', thisType?, params } adds a first cell "this" with a copy of p1's address.
+     read { reads: ['cell'], fields: [{ via, field }] } changes nothing (comparison, instanceof, cast): it only marks what is read.
+     Inherited code: libs: { 'Object.equals': { title: { es, en }, code: [...] } }; a step with lib + libLine shows that code
+     under the exercise code while it runs (step.line stays on the call site).
    - names: { en: { Persona: 'Person', ... } }: identifiers as shown in each language (code, board, labels).
      Steps, ops and hint targets always use the canonical (Spanish) identifiers.
    - predict.output.hints: per println line, what a wrong guess means and where it diverges.
@@ -1378,6 +1386,226 @@ const EXERCISES = [{
       ]
     }]
   }
+}, {
+  id: 'equals-inherited',
+  number: 11,
+  title: { es: 'equals sin definir: el de Object', en: 'equals not defined: the one from Object' },
+  summary: { es: 'Persona no define equals. Dos objetos con el mismo contenido: ¿qué devuelve p1.equals(p2)?',
+             en: 'Person does not define equals. Two objects with the same content: what does p1.equals(p2) return?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  libs: { 'Object.equals': {
+    title: { es: 'Código heredado de Object (Persona no define equals)', en: 'Code inherited from Object (Person does not define equals)' },
+    code: [
+      'public class Object {',
+      '    public boolean equals(Object obj) {',
+      '        return this == obj;',
+      '    }',
+      '}'
+    ] } },
+  code: [
+    'class Persona { int edad; }',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        Persona p1 = new Persona();',
+    '        p1.edad = 30;',
+    '        Persona p2 = new Persona();',
+    '        p2.edad = 30;',
+    '        System.out.println(p1 == p2);',
+    '        System.out.println(p1.equals(p2));',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 4, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'new-o1', line: 5, ops: [{ op: 'new', id: 'o1', addr: '9274', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @9274, con edad a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @9274, with age set to 0.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-p1', line: 5, ops: [{ op: 'declare', name: 'p1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @9274 en la celda nueva p1.', en: 'Then the = copies the address @9274 into the new cell p1.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'p1-edad', line: 6, ops: [{ op: 'setField', via: 'p1', field: 'edad', value: 30 }],
+      explain: { es: 'p1.edad = 30: desde p1 se sigue la dirección @9274 y se cambia el campo edad del objeto.',
+                 en: 'p1.age = 30: from p1, the address @9274 is followed and the object’s field age changes.' } },
+    { id: 'new-o2', line: 7, ops: [{ op: 'new', id: 'o2', addr: '3618', cls: 'Persona' }],
+      explain: { es: 'Otro new Persona(): se crea un segundo objeto, en @3618. Cada new crea un objeto distinto.',
+                 en: 'Another new Person(): a second object is created at @3618. Each new creates a different object.' } },
+    { id: 'decl-p2', line: 7, ops: [{ op: 'declare', name: 'p2', type: 'Persona', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @3618 en la celda nueva p2.', en: 'The = copies the address @3618 into the new cell p2.' } },
+    { id: 'p2-edad', line: 8, ops: [{ op: 'setField', via: 'p2', field: 'edad', value: 30 }],
+      explain: { es: 'Ahora los dos objetos tienen edad 30: mismo contenido, pero son dos objetos distintos, en direcciones distintas.',
+                 en: 'Now both objects have age 30: the same content, but they are two different objects, at different addresses.' } },
+    { id: 'print-eq', line: 9, ops: [{ op: 'print', text: 'false', reads: ['p1', 'p2'] }],
+      explain: { es: 'p1 == p2 compara el contenido de las celdas p1 y p2: @9274 y @3618. Son direcciones distintas: se imprime false.',
+                 en: 'p1 == p2 compares the content of the cells p1 and p2: @9274 and @3618. They are different addresses: false is printed.' },
+      rule: { es: '== compara el contenido de dos celdas (valores o direcciones).', en: '== compares the content of two cells (values or addresses).' } },
+    { id: 'call-equals', line: 10, lib: 'Object.equals', libLine: 2,
+      ops: [{ op: 'call', method: 'equals', this: 'p1', thisType: 'Object', params: [{ name: 'obj', type: 'Object', from: 'p2' }] }],
+      explain: { es: 'Llamada p1.equals(p2). Persona no define equals, así que se ejecuta el que hereda de Object. Se apila su frame: this recibe una copia de la dirección de p1 (la variable de delante del punto) y obj una copia de la de p2.',
+                 en: 'Call p1.equals(p2). Person does not define equals, so the one it inherits from Object runs. Its frame is pushed: this gets a copy of p1’s address (the variable before the dot) and obj a copy of p2’s.' },
+      rule: { es: 'Toda clase hereda de Object. this es la celda del frame que hace referencia al objeto sobre el que se llamó el método.', en: 'Every class inherits from Object. this is the frame’s cell that refers to the object the method was called on.' } },
+    { id: 'cmp', line: 10, lib: 'Object.equals', libLine: 3, ops: [{ op: 'read', reads: ['this', 'obj'] }],
+      explain: { es: 'return this == obj: compara el contenido de las celdas this y obj, @9274 y @3618. Son direcciones distintas, así que el resultado es false. Nadie ha mirado dentro de los objetos.',
+                 en: 'return this == obj: it compares the content of the cells this and obj, @9274 and @3618. They are different addresses, so the result is false. Nobody has looked inside the objects.' },
+      rule: { es: 'El equals por defecto (el de Object) compara direcciones, igual que ==.', en: 'The default equals (the one from Object) compares addresses, just like ==.' } },
+    { id: 'ret-equals', line: 10, lib: 'Object.equals', libLine: 4, ops: [{ op: 'return' }],
+      explain: { es: 'equals devuelve false y su frame se destruye, con sus celdas this y obj. Volvemos a main.',
+                 en: 'equals returns false and its frame is destroyed, together with its cells this and obj. We are back in main.' },
+      rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
+    { id: 'print-equals', line: 10, ops: [{ op: 'print', text: 'false' }],
+      explain: { es: 'println imprime el valor que devolvió equals: false. Para que equals compare el contenido, la clase tiene que definir su propio equals.',
+                 en: 'println prints the value equals returned: false. For equals to compare the content, the class has to define its own equals.' } },
+    { id: 'ret-main', line: 11, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda llega ya a los dos objetos: quedan huérfanos y el GC los limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell reaches the two objects anymore: they are orphaned and the GC will clean them up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'true', divergeAt: 'print-eq',
+        why: { es: '== compara el contenido de las celdas p1 y p2, que son direcciones distintas (@9274 y @3618). No mira dentro de los objetos.',
+               en: '== compares the content of the cells p1 and p2, which are different addresses (@9274 and @3618). It does not look inside the objects.' } },
+      { line: 1, when: 'true', divergeAt: 'cmp',
+        why: { es: 'equals no compara siempre el contenido. Persona no define equals, así que se ejecuta el de Object, que hace this == obj: compara direcciones. @9274 y @3618 son distintas, así que devuelve false.',
+               en: 'equals does not always compare the content. Person does not define equals, so the one from Object runs, and it does this == obj: it compares addresses. @9274 and @3618 differ, so it returns false.' } }
+    ] },
+    snapshots: [{
+      at: 'cmp',
+      prompt: { es: 'Dibuja la memoria dentro de equals, mientras se ejecuta p1.equals(p2) (línea 10)', en: 'Draw memory inside equals, while p1.equals(p2) runs (line 10)' },
+      hints: [
+        { target: 'equals.this', when: 'wrong', divergeAt: 'call-equals',
+          why: { es: 'this recibe una copia de la dirección de la variable de delante del punto: p1. Contiene @9274.',
+                 en: 'this gets a copy of the address in the variable before the dot: p1. It contains @9274.' } },
+        { target: 'equals.obj', when: 'wrong', divergeAt: 'call-equals',
+          why: { es: 'obj es el parámetro: recibe una copia de la dirección de p2, @3618.',
+                 en: 'obj is the parameter: it gets a copy of p2’s address, @3618.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'call-equals',
+          why: { es: 'Llamar a equals copia direcciones en this y obj; no copia objetos. Sigue habiendo dos.',
+                 en: 'Calling equals copies addresses into this and obj; it does not copy objects. There are still two.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'Hay dos new, así que hay dos objetos, aunque tengan el mismo contenido.',
+                 en: 'There are two new expressions, so there are two objects, even if they have the same content.' } }
+      ]
+    }]
+  }
+}, {
+  id: 'equals-own',
+  number: 12,
+  title: { es: 'Un equals propio', en: 'An equals of our own' },
+  summary: { es: 'Ahora Persona define su equals con @Override. Los mismos dos objetos: ¿qué devuelve p1.equals(p2)?',
+             en: 'Now Person defines its own equals with @Override. The same two objects: what does p1.equals(p2) return?' },
+  classes: { Persona: { fields: [{ name: 'edad', type: 'int' }] } },
+  names: { en: { Persona: 'Person', edad: 'age' } },
+  code: [
+    'class Persona {',
+    '    int edad;',
+    '',
+    '    @Override',
+    '    public boolean equals(Object obj) {',
+    '        if (obj instanceof Persona) {',
+    '            return this.edad == ((Persona) obj).edad;',
+    '        } else {',
+    '            return false;',
+    '        }',
+    '    }',
+    '}',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) {',
+    '        Persona p1 = new Persona();',
+    '        p1.edad = 30;',
+    '        Persona p2 = new Persona();',
+    '        p2.edad = 30;',
+    '        System.out.println(p1 == p2);',
+    '        System.out.println(p1.equals(p2));',
+    '    }',
+    '}'
+  ],
+  steps: [
+    { id: 'main', line: 15, ops: [{ op: 'call', method: 'main', params: [] }],
+      explain: { es: 'Empieza main. Se apila su frame, de momento sin celdas (omitimos args para simplificar).',
+                 en: 'main starts. Its frame is pushed onto the stack, with no cells yet (we leave out args to keep it simple).' },
+      rule: { es: 'Cada llamada a un método crea un frame nuevo en el stack.', en: 'Every method call creates a new frame on the stack.' } },
+    { id: 'new-o1', line: 16, ops: [{ op: 'new', id: 'o1', addr: '4759', cls: 'Persona' }],
+      explain: { es: 'Primero se evalúa new Persona(): se crea un objeto en el heap, en la dirección @4759, con edad a 0.',
+                 en: 'First, new Person() is evaluated: an object is created on the heap at address @4759, with age set to 0.' },
+      rule: { es: 'Los campos se inicializan solos (0, false, null); las variables locales no.', en: 'Fields are initialized automatically (0, false, null); local variables are not.' } },
+    { id: 'decl-p1', line: 16, ops: [{ op: 'declare', name: 'p1', type: 'Persona', value: 'o1' }],
+      explain: { es: 'Después, el = copia la dirección @4759 en la celda nueva p1.', en: 'Then the = copies the address @4759 into the new cell p1.' },
+      rule: { es: 'Una variable de tipo objeto contiene una dirección; el objeto vive en el heap.', en: 'An object variable contains an address; the object lives on the heap.' } },
+    { id: 'p1-edad', line: 17, ops: [{ op: 'setField', via: 'p1', field: 'edad', value: 30 }],
+      explain: { es: 'p1.edad = 30: desde p1 se sigue la dirección @4759 y se cambia el campo edad del objeto.',
+                 en: 'p1.age = 30: from p1, the address @4759 is followed and the object’s field age changes.' } },
+    { id: 'new-o2', line: 18, ops: [{ op: 'new', id: 'o2', addr: '8032', cls: 'Persona' }],
+      explain: { es: 'Otro new Persona(): se crea un segundo objeto, en @8032.', en: 'Another new Person(): a second object is created at @8032.' } },
+    { id: 'decl-p2', line: 18, ops: [{ op: 'declare', name: 'p2', type: 'Persona', value: 'o2' }],
+      explain: { es: 'El = copia la dirección @8032 en la celda nueva p2.', en: 'The = copies the address @8032 into the new cell p2.' } },
+    { id: 'p2-edad', line: 19, ops: [{ op: 'setField', via: 'p2', field: 'edad', value: 30 }],
+      explain: { es: 'Los dos objetos tienen edad 30: mismo contenido, direcciones distintas.',
+                 en: 'Both objects have age 30: the same content, different addresses.' } },
+    { id: 'print-eq', line: 20, ops: [{ op: 'print', text: 'false', reads: ['p1', 'p2'] }],
+      explain: { es: 'p1 == p2 compara el contenido de las celdas: @4759 y @8032. Son direcciones distintas: false. Definir equals no cambia lo que hace ==.',
+                 en: 'p1 == p2 compares the content of the cells: @4759 and @8032. They are different addresses: false. Defining equals does not change what == does.' },
+      rule: { es: '== compara el contenido de dos celdas (valores o direcciones).', en: '== compares the content of two cells (values or addresses).' } },
+    { id: 'call-equals', line: 21, ops: [{ op: 'call', method: 'equals', this: 'p1', params: [{ name: 'obj', type: 'Object', from: 'p2' }] }],
+      explain: { es: 'Llamada p1.equals(p2). Ahora se ejecuta el equals de Persona. Su frame tiene dos celdas: this recibe una copia de la dirección de p1 (@4759) y obj una copia de la de p2 (@8032). El parámetro es de tipo Object: si fuera equals(Persona p) sería otro método distinto, y @Override haría que el compilador avisara.',
+                 en: 'Call p1.equals(p2). Now Person’s equals runs. Its frame has two cells: this gets a copy of p1’s address (@4759) and obj a copy of p2’s (@8032). The parameter has type Object: equals(Person p) would be a different method, and @Override would make the compiler complain.' },
+      rule: { es: 'El parámetro de equals debe ser Object. Con @Override, el compilador avisa si la firma no coincide.', en: 'The parameter of equals must be Object. With @Override, the compiler warns you if the signature does not match.' } },
+    { id: 'instanceof', line: 6, ops: [{ op: 'read', reads: ['obj'] }],
+      explain: { es: 'obj instanceof Persona: se sigue la flecha de obj hasta @8032 y se mira de qué clase es el objeto. Es una Persona, así que entramos en el if.',
+                 en: 'obj instanceof Person: obj’s arrow is followed to @8032 and the object’s class is checked. It is a Person, so we go into the if.' } },
+    { id: 'cast', line: 7, ops: [{ op: 'read', reads: ['obj'] }],
+      explain: { es: '(Persona) obj es un cast: no cambia la celda obj, no modifica el objeto y no crea nada. Solo permite tratar esa dirección como referencia a una Persona, para poder acceder a su campo edad.',
+                 en: '(Person) obj is a cast: it does not change the cell obj, does not modify the object and creates nothing. It only lets that address be treated as a reference to a Person, so its field age can be accessed.' },
+      rule: { es: 'Un cast no cambia la celda ni el objeto; solo permite acceder a sus campos.', en: 'A cast changes neither the cell nor the object; it only gives access to its fields.' } },
+    { id: 'cmp', line: 7, ops: [{ op: 'read', fields: [{ via: 'this', field: 'edad' }, { via: 'obj', field: 'edad' }] }],
+      explain: { es: 'this.edad == ((Persona) obj).edad: desde this se llega a @4759 y se lee edad (30); desde obj se llega a @8032 y se lee edad (30). 30 == 30: el resultado es true, aunque this y obj contengan direcciones distintas.',
+                 en: 'this.age == ((Person) obj).age: from this we reach @4759 and read age (30); from obj we reach @8032 and read age (30). 30 == 30: the result is true, even though this and obj contain different addresses.' },
+      rule: { es: 'Un equals propio va a los dos objetos y compara su contenido.', en: 'An equals of your own goes to both objects and compares their content.' } },
+    { id: 'ret-equals', line: 11, ops: [{ op: 'return' }],
+      explain: { es: 'equals devuelve true y su frame se destruye, con sus celdas this y obj. Volvemos a main.',
+                 en: 'equals returns true and its frame is destroyed, together with its cells this and obj. We are back in main.' },
+      rule: { es: 'Al terminar un método, su frame se destruye.', en: 'When a method ends, its frame is destroyed.' } },
+    { id: 'print-equals', line: 21, ops: [{ op: 'print', text: 'true' }],
+      explain: { es: 'println imprime el valor que devolvió equals: true.', en: 'println prints the value equals returned: true.' } },
+    { id: 'ret-main', line: 22, ops: [{ op: 'return' }],
+      explain: { es: 'main termina y su frame se destruye. Ninguna celda llega ya a los dos objetos: quedan huérfanos y el GC los limpiará.',
+                 en: 'main ends and its frame is destroyed. No cell reaches the two objects anymore: they are orphaned and the GC will clean them up.' },
+      rule: { es: 'Un objeto al que no llega ninguna celda queda huérfano.', en: 'An object that no cell can reach is orphaned.' } }
+  ],
+  predict: {
+    output: { hints: [
+      { line: 0, when: 'true', divergeAt: 'print-eq',
+        why: { es: 'Definir equals no cambia el ==: sigue comparando el contenido de las celdas p1 y p2, que son direcciones distintas (@4759 y @8032).',
+               en: 'Defining equals does not change ==: it still compares the content of the cells p1 and p2, which are different addresses (@4759 and @8032).' } },
+      { line: 1, when: 'false', divergeAt: 'cmp',
+        why: { es: 'this y obj no tienen que contener la misma dirección para que equals devuelva true. Este equals no compara las celdas: va a los dos objetos y compara sus campos edad, 30 y 30.',
+               en: 'this and obj do not have to contain the same address for equals to return true. This equals does not compare the cells: it goes to both objects and compares their age fields, 30 and 30.' } }
+    ] },
+    snapshots: [{
+      at: 'cmp',
+      prompt: { es: 'Dibuja la memoria dentro de equals, justo después de evaluar la línea 7 (antes del return)', en: 'Draw memory inside equals, right after line 7 is evaluated (before it returns)' },
+      hints: [
+        { target: 'equals.this', when: 'wrong', divergeAt: 'call-equals',
+          why: { es: 'this recibe una copia de la dirección de la variable de delante del punto: p1. Contiene @4759.',
+                 en: 'this gets a copy of the address in the variable before the dot: p1. It contains @4759.' } },
+        { target: 'equals.obj', when: 'wrong', divergeAt: 'call-equals',
+          why: { es: 'obj recibe una copia de la dirección de p2, @8032. No hace falta que this y obj contengan la misma dirección: equals compara el contenido de los dos objetos.',
+                 en: 'obj gets a copy of p2’s address, @8032. this and obj do not need to contain the same address: equals compares the content of the two objects.' } },
+        { target: 'heap.count', when: 'more', divergeAt: 'cast',
+          why: { es: 'El cast (Persona) obj no crea ningún objeto ni modifica el que hay: solo permite acceder a sus campos. Sigue habiendo dos objetos.',
+                 en: 'The cast (Person) obj creates no object and does not modify the existing one: it only gives access to its fields. There are still two objects.' } },
+        { target: 'heap.count', when: 'less', divergeAt: 'new-o2',
+          why: { es: 'Hay dos new, así que hay dos objetos, aunque tengan el mismo contenido.',
+                 en: 'There are two new expressions, so there are two objects, even if they have the same content.' } }
+      ]
+    }]
+  }
 }];
 
 /* ==================== ENGINE ==================== */
@@ -1431,6 +1659,12 @@ function applyOp(ex, st, op, reads, flows) {
   switch (op.op) {
     case 'call': {
       const nf = { fid: ++st.fid, method: op.method, cells: [] };
+      if (op.this) {
+        /* instance method: the frame gets a cell "this" with a copy of the address in the variable before the dot */
+        const src = cellIn(f, op.this), c = { name: 'this', type: op.thisType || src.type, ref: true, value: readValue(f, { from: op.this }, reads) };
+        nf.cells.push(c);
+        copyFlow(st, f, { from: op.this }, keyOf(nf, c), c, flows);
+      }
       for (const p of op.params || []) {
         const c = { name: p.name, type: p.type, ref: isRef(p.type), value: readValue(f, p, reads) };
         nf.cells.push(c);
@@ -1483,6 +1717,18 @@ function applyOp(ex, st, op, reads, flows) {
       if ('from' in op) copyFlow(st, f, op, o.id + '.' + fl.name, fl, flows);
       break;
     }
+    case 'read': {
+      /* nothing changes in memory: a comparison, an instanceof, a cast. Only marks what is read:
+         cells (reads) and fields reached through a cell (fields: [{ via, field }]) */
+      markReads(f, op, reads);
+      for (const x of op.fields || []) {
+        const c = cellIn(f, x.via); reads.add(keyOf(f, c));
+        const o = st.heap.find(o => o.id === c.value);
+        if (!o || !o.fields.some(fl => fl.name === x.field)) throw new Error('cannot read ' + x.via + '.' + x.field);
+        reads.add(o.id + '.' + x.field);
+      }
+      break;
+    }
     case 'print': {
       markReads(f, op, reads);
       st.out.push({ text: String(op.text) });
@@ -1522,6 +1768,7 @@ function scaffold(st) {
 function validate(ex, sim) {
   const errs = [...sim.errs], ids = new Map();
   sim.steps.forEach((s, i) => { if (ids.has(s.id)) errs.push('Duplicate step id: ' + s.id); ids.set(s.id, i); });
+  for (const st of ex.steps) if (st.lib && !(ex.libs && ex.libs[st.lib] && ex.libs[st.lib].code[st.libLine - 1] !== undefined)) errs.push('Step "' + st.id + '": unknown lib or libLine');
   const P = ex.predict || {};
   if (!(P.snapshots || []).length) errs.push('predict.snapshots needs at least one memory snapshot');
   for (const h of (P.output && P.output.hints) || []) {
@@ -1537,7 +1784,7 @@ function validate(ex, sim) {
       if (!ids.has(h.divergeAt)) errs.push('Snapshot ' + cp.at + ': unknown divergeAt ' + h.divergeAt);
     }
   }
-  const texts = [ex.title, ex.summary, ...ex.steps.flatMap(s => [s.explain, s.rule]), ...((P.output && P.output.hints) || []).map(h => h.why), ...(P.snapshots || []).flatMap(c => [c.prompt, ...(c.hints || []).map(h => h.why)])];
+  const texts = [ex.title, ex.summary, ...Object.values(ex.libs || {}).map(l => l.title), ...ex.steps.flatMap(s => [s.explain, s.rule]), ...((P.output && P.output.hints) || []).map(h => h.why), ...(P.snapshots || []).flatMap(c => [c.prompt, ...(c.hints || []).map(h => h.why)])];
   for (const l of LANGS) if (texts.some(t => t && typeof t === 'object' && !t[l])) { errs.push('Missing "' + l + '" text in some fields'); }
   return { errs, ids };
 }
@@ -1630,7 +1877,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* tokenizer: works on the raw line, escapes every piece, translates identifiers with nm() */
-const KW = new Set(['class', 'public', 'private', 'protected', 'static', 'final', 'void', 'new', 'return', 'if', 'else', 'while', 'for', 'this', 'extends']);
+const KW = new Set(['instanceof', 'class', 'public', 'private', 'protected', 'static', 'final', 'void', 'new', 'return', 'if', 'else', 'while', 'for', 'this', 'extends']);
 const PRIMKW = new Set(['int', 'boolean', 'long', 'short', 'byte', 'double', 'float', 'char', 'null', 'true', 'false']);
 const TOK = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b([A-Za-z_]\w*)\b|\b(\d+)\b/g;
 const span = (cls, s) => '<span class="' + cls + '">' + esc(s) + '</span>';
@@ -1653,12 +1900,10 @@ const S = { ex: null, sim: null, ids: null, phase: 'predict', i: 0, playing: fal
 
 /* code panel: lines are rebuilt only when the exercise, language or snapshot marks change,
    so the highlight bar can slide from the previous line to the new one */
-function renderCode(cur, snaps, anim) {
-  const el = $('#code'), key = S.ex.id + '|' + lang + '|' + (snaps || []).join(',');
-  el.setAttribute('aria-label', T('codeLabel'));
+function paintCode(el, key, code, cur, snaps, anim) {
   if (el.dataset.key !== key) {
     el.dataset.key = key;
-    el.innerHTML = '<div class="lines"><div class="bar" hidden></div>' + S.ex.code.map((l, k) => '<div class="ln' + (snaps && snaps.includes(k + 1) ? ' snap" data-tag="' + esc(T('snapTag')) : '') + '"><i>' + (k + 1) + '</i><span>' + (hl(l) || ' ') + '</span></div>').join('') + '</div>';
+    el.innerHTML = '<div class="lines"><div class="bar" hidden></div>' + code.map((l, k) => '<div class="ln' + (snaps && snaps.includes(k + 1) ? ' snap" data-tag="' + esc(T('snapTag')) : '') + '"><i>' + (k + 1) + '</i><span>' + (hl(l) || ' ') + '</span></div>').join('') + '</div>';
   }
   el.querySelectorAll('.ln.cur').forEach(l => l.classList.remove('cur'));
   const bar = el.querySelector('.bar'), ln = cur ? el.querySelectorAll('.ln')[cur - 1] : null;
@@ -1671,6 +1916,20 @@ function renderCode(cur, snaps, anim) {
   bar.style.transform = 'translateY(' + ln.offsetTop + 'px)';
   if (!slide) { void bar.offsetHeight; bar.style.transition = ''; }
   if (el.scrollHeight > el.clientHeight + 4) el.scrollTo({ top: ln.offsetTop - el.clientHeight / 2, behavior: slide ? 'smooth' : 'auto' });
+}
+function renderCode(cur, snaps, anim) {
+  const el = $('#code');
+  el.setAttribute('aria-label', T('codeLabel'));
+  paintCode(el, S.ex.id + '|' + lang + '|' + (snaps || []).join(','), S.ex.code, cur, snaps, anim);
+}
+/* inherited code (Object.equals): shown under the exercise code only while a step runs inside it (step.lib, step.libLine) */
+function renderLib(step, anim) {
+  const lib = step && step.lib && S.ex.libs && S.ex.libs[step.lib], wrap = $('#libWrap');
+  const was = !wrap.hidden;
+  wrap.hidden = !lib;
+  if (!lib) return;
+  $('#libTitle').textContent = tx(lib.title);
+  paintCode($('#lib'), S.ex.id + '|' + lang + '|' + step.lib, lib.code, step.libLine, null, anim && was);
 }
 
 /* A board model: { frames:[{title,depth,ghost,fresh,active,cells:[cell]}], objs:[{id,addr,cls,fresh,chg,orphan,orphaning,fields:[cell]}], addr(id), marks:Set, countBad, anim }
@@ -1786,6 +2045,7 @@ function renderPredict() {
   $('#pboard').innerHTML = boardHtml(editModel(0), 'edit');
   $('#pout').innerHTML = S.sim.prints.map((p, k) => '<div class="oline"><label for="o' + k + '">' + esc(T('outLine', p.line)) + '</label><input id="o' + k + '" data-o="' + k + '" value="' + esc(S.out[k] || '') + '" placeholder="' + esc(T('outPh')) + '" autocomplete="off" spellcheck="false"></div>').join('');
   renderCode(null, S.ex.predict.snapshots.map(c => S.sim.steps[S.ids.get(c.at)].line));
+  renderLib(null);
   requestAnimationFrame(() => drawWires($('#pboard')));
   updateSubmit();
 }
@@ -1913,7 +2173,7 @@ function runModel(i, anim) {
       const old = prev.heap.find(x => x.id === o.id);
       const orphan = !live.has(o.id) && !o.pool;
       return { id: o.id, addr: o.addr, cls: o.cls, pool: !!o.pool, fresh: !old, chg: !old, orphan, orphaning: orphan && (!old || wasLive.has(o.id)),
-        fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: fl.value, chg: !!old && old.fields.find(x => x.name === fl.name).value !== fl.value })) };
+        fields: o.fields.map(fl => ({ key: o.id + '.' + fl.name, name: fl.name, type: fl.type, ref: fl.ref, value: fl.value, read: sn.reads.has(o.id + '.' + fl.name), chg: !!old && old.fields.find(x => x.name === fl.name).value !== fl.value })) };
     }),
     addr: id => (all.find(o => o.id === id) || { addr: '????' }).addr
   };
@@ -2102,6 +2362,7 @@ function go(i, forward) {
   if (S.divAt[S.i]) S.seen.add(S.i);
   const step = S.sim.steps[S.i], st = S.sim.snaps[S.i].st, prev = S.i ? S.sim.snaps[S.i - 1].st : EMPTY;
   renderCode(step.line, null, animate);
+  renderLib(step, animate);
   $('#rboard').innerHTML = boardHtml(runModel(S.i, animate), 'run');
   $('#rout').innerHTML = st.out.length ? st.out.map((l, k) => '<div class="' + (k >= prev.out.length ? 'new ' : '') + (l.err ? 'err' : '') + '">' + esc(l.text) + '</div>').join('') : '<div class="none">' + T('noOutput') + '</div>';
   const ci = S.watch ? -1 : S.ex.predict.snapshots.findIndex(c => S.ids.get(c.at) === S.i);

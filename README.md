@@ -26,8 +26,12 @@ The animation makes the copies visible: when a step copies a value or an address
 8. **Literals and the String pool.** Two equal literals share one pool object, while `new String` always creates a new one.
 9. **toUpperCase does not change the String.** A call whose result is not stored creates an object that is orphaned at once, and `s` keeps its text.
 10. **name = name.trim().** `trim` creates a new object and the `=` only changes the cell; the original `" Javi "` stays untouched.
+11. **equals not defined: the one from Object.** `Person` does not define `equals`, so the inherited `return this == obj;` runs and compares addresses.
+12. **An equals of our own.** `Person` overrides `equals(Object obj)`: the method goes to both objects and compares their fields.
 
 Exercises 7 to 10 introduce `String`. String objects live on the heap and are shown with their address and their text in quotes. Literals live in the String pool, marked with a `pool` tag: all literals with the same text share a single object, and pool objects are never marked as orphans. `new String("...")` and String methods such as `toUpperCase` and `trim` always create a new object outside the pool.
+
+Exercises 11 and 12 are about `equals` in your own classes. The frame of an instance method has an extra cell, `this`, which gets a copy of the address in the variable before the dot. When a class does not define `equals`, the code inherited from `Object` is shown while it runs. A cast such as `(Person) obj` is shown as a read: it changes neither the cell nor the object.
 
 ## Rules the app teaches
 
@@ -41,6 +45,9 @@ Exercises 7 to 10 introduce `String`. String objects live on the heap and are sh
 - `equals` is a method call: it goes to the object and compares its content.
 - `String` is immutable: no method changes the object.
 - Objects are created by `new` or by a method. The `=` only copies a value (here, an address) into a cell.
+- Every class inherits from `Object`. The default `equals` compares addresses, just like `==`; an `equals` of your own goes to both objects and compares their content.
+- `this` is the frame's cell that refers to the object the method was called on.
+- The parameter of `equals` must be `Object`. With `@Override`, the compiler warns you if the signature does not match.
 
 ## Project structure
 
@@ -90,8 +97,12 @@ La animación hace visibles las copias: cuando un paso copia un valor o una dire
 8. **Literales y String pool.** Dos literales iguales comparten un único objeto del pool, mientras que `new String` siempre crea uno nuevo.
 9. **toUpperCase no cambia el String.** Una llamada cuyo resultado no se guarda crea un objeto que queda huérfano al instante, y `s` conserva su texto.
 10. **nombre = nombre.trim().** `trim` crea un objeto nuevo y el `=` solo cambia la celda; el `" Javi "` original no se toca.
+11. **equals sin definir: el de Object.** `Persona` no define `equals`, así que se ejecuta el heredado, `return this == obj;`, que compara direcciones.
+12. **Un equals propio.** `Persona` sobrescribe `equals(Object obj)`: el método va a los dos objetos y compara sus campos.
 
 Los ejercicios 7 a 10 introducen `String`. Los objetos String viven en el heap y se muestran con su dirección y su texto entre comillas. Los literales viven en el String pool, marcados con la etiqueta `pool`: todos los literales con el mismo texto comparten un único objeto, y los objetos del pool nunca se marcan como huérfanos. `new String("...")` y los métodos de String como `toUpperCase` y `trim` crean siempre un objeto nuevo fuera del pool.
+
+Los ejercicios 11 y 12 tratan `equals` en clases propias. El frame de un método de instancia tiene una celda extra, `this`, que recibe una copia de la dirección de la variable que va delante del punto. Cuando una clase no define `equals`, se muestra el código heredado de `Object` mientras se ejecuta. Un cast como `(Persona) obj` se muestra como una lectura: no cambia la celda ni el objeto.
 
 ### Reglas que enseña la app
 
@@ -105,6 +116,9 @@ Los ejercicios 7 a 10 introducen `String`. Los objetos String viven en el heap y
 - `equals` es una llamada a un método: va al objeto y compara su contenido.
 - `String` es inmutable: ningún método modifica el objeto.
 - Quien crea un objeto es `new` o un método. El `=` solo copia un valor (aquí, una dirección) en una celda.
+- Toda clase hereda de `Object`. El `equals` por defecto compara direcciones, igual que `==`; un `equals` propio va a los dos objetos y compara su contenido.
+- `this` es la celda del frame que hace referencia al objeto sobre el que se llamó el método.
+- El parámetro de `equals` debe ser `Object`. Con `@Override`, el compilador avisa si la firma no coincide.
 
 ### Estructura del proyecto
 
